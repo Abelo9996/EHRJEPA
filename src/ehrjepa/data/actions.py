@@ -44,6 +44,7 @@ import torch
 from torch import Tensor
 
 __all__ = [
+    "DATE_ONLY_ACTION_PREFIXES",
     "DEFAULT_ACTION_PATTERNS",
     "DEFAULT_ACTION_PREFIXES",
     "DEFAULT_ADMISSION_PREFIXES",
@@ -67,6 +68,12 @@ DEFAULT_ACTION_PATTERNS: tuple[str, ...] = (r"^MIMIC_IV_ITEM/\d+/.+",)
 #: ``hosp/admissions`` ``admission_type`` at ``admittime``: one per admission.
 #: The trailing slash keeps ``MIMIC_IV_Admission_Location/`` out.
 DEFAULT_ADMISSION_PREFIXES: tuple[str, ...] = ("MIMIC_IV_Admission/",)
+#: Action families whose MEDS time is a source *date* (``meds_etl.mimic`` maps
+#: ``procedures_icd`` and ``hcpcsevents`` to ``chartdate``), so the event is stamped
+#: 00:00 and sorts before same-day observations. Not removed from the action
+#: table; ``objective.state_plan_sources: exclude_date_only`` keeps them out of
+#: the predictor's plan. Evidence: ``docs/experiments/state-input-integrity``.
+DATE_ONLY_ACTION_PREFIXES: tuple[str, ...] = ("ICD9Proc/", "ICD10PCS/", "HCPCS/")
 #: ``d_items.linksto`` values whose bare ``MIMIC_IV_ITEM/<id>`` codes are actions.
 ACTION_LINKSTO: tuple[str, ...] = ("procedureevents", "ingredientevents")
 

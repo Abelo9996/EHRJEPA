@@ -211,6 +211,16 @@ class ObjectiveConfig:
     #: before the target encoder, including their position/time-gap effects.
     state_target_view: str = "all"
     state_horizon_mode: str = "occupied"
+    #: ``windows`` reproduces the legacy plan (all actions of windows t..t+k-1,
+    #: including those already inside ``s_t``). ``after_state``: only actions
+    #: after the last observation pooled into ``s_t``, up to the target window.
+    #: ``first_window``: only those in the remainder of window t.
+    state_plan_window: str = "windows"
+    #: ``false`` removes the log1p(plan action count) term from the predictor.
+    state_action_count: bool = True
+    #: ``exclude_date_only`` keeps date-stamped sources
+    #: (:data:`ehrjepa.data.actions.DATE_ONLY_ACTION_PREFIXES`) out of the plan.
+    state_plan_sources: str = "all"
     #: ``state``: which codes are actions (see :mod:`ehrjepa.data.actions`).
     action_prefixes: list[str] = field(default_factory=lambda: list(DEFAULT_ACTION_PREFIXES))
     action_patterns: list[str] = field(default_factory=lambda: list(DEFAULT_ACTION_PATTERNS))
@@ -234,6 +244,14 @@ class ObjectiveConfig:
             raise ValueError("objective.state_horizon_mode must be 'occupied' or 'calendar'")
         if self.state_horizon_mode == "calendar" and self.state_anchor != "calendar":
             raise ValueError("calendar state_horizon_mode requires calendar state_anchor")
+        if self.state_plan_window not in ("windows", "after_state", "first_window"):
+            raise ValueError(
+                "objective.state_plan_window must be 'windows', 'after_state' or 'first_window'"
+            )
+        if not isinstance(self.state_action_count, bool):
+            raise ValueError("objective.state_action_count must be true or false")
+        if self.state_plan_sources not in ("all", "exclude_date_only"):
+            raise ValueError("objective.state_plan_sources must be 'all' or 'exclude_date_only'")
         if self.state_anchor not in WINDOW_ANCHORS:
             raise ValueError(
                 f"objective.state_anchor must be one of {WINDOW_ANCHORS}, got {self.state_anchor!r}"

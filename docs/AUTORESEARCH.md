@@ -57,8 +57,9 @@ claim follows from predictive action sensitivity.
 | D01 | Do new-dx positives coincide with discharge from the anchor's current stay? | Demo: 27/33 positive task labels; full MIMIC unreachable. [Report](experiments/diagnosis-timing/README.md) | Keep timing audit; block incident-disease claims pending cohort redesign/validation. |
 | S01 | Holding observations fixed, does action content change target states? Can an observation-only target remove this direct dependence without becoming constant? | Three random initializations: legacy changes nonzero; observation-only action change exactly zero, observation positive control nonzero. [Report](experiments/state-target-integrity/README.md) | Keep explicit target-view ablation; trained effect size unresolved. |
 | S02 | Does k occupied windows equal k calendar bins? | Demo k=1: 205/523 mismatches. Exact-bin lookup retains 318 pairs with zero mismatches; also passes k=2/4. | Keep sparse calendar mode; preserve coverage counts, do not interpret fewer pairs as equal compute/equal sample size. |
+| S04 | Does the legacy action plan repeat actions already inside `s_t`, include post-baseline actions/count, and draw on date-only sources? | Demo crops, trainer taxonomy, calendar k=1: 968/1092 legacy plan tokens sit before the baseline position; k=4: 454/701 sit after window t. ICD/HCPCS 100% at 00:00 (`chartdate`); prescriptions = order `starttime`; ICU actions = `storetime`. `first_window` plans empty for 179/210 (k=1) pairs. S01/S02 audit used a 53-code codes-file-only action table (trainer: 807). [Report](experiments/state-input-integrity/README.md) | Keep opt-in `state_plan_window`, `state_action_count`, `state_plan_sources` with noninterference tests; report plan coverage; rerun S01/S02 under trainer taxonomy. |
 
-S01 and S02 are structural controls on training crops, not trained efficacy
+S01, S02 and S04 are structural controls on training crops, not trained efficacy
 experiments or evidence of clinical benefit. They were run during development;
 this record must not be described as prospective preregistration.
 
@@ -72,13 +73,20 @@ this record must not be described as prospective preregistration.
    strong claim: action echo is negligible or removing it does not change the
    scientific conclusions. Do not compare raw latent losses across independently
    learned encoders as if they shared a calibrated metric.
-3. **S04 — fixed prediction-time inputs.** Separate pre-action state from action
-   plan, remove post-baseline actions/count shortcuts, audit source timestamps,
-   and test noninterference before clinical rollout claims. Observation targets
-   and exact bins alone do not fix these issues.
+3. **S05 — action timing and audit taxonomy.** S04 added the plan switches and
+   tests (record order only). Remaining: rerun S01/S02 with the trainer's action
+   taxonomy (append new ledger lines; keep the old ones); decide whether an ETL
+   variant stamping ICU actions at `starttime` and medications at eMAR
+   administration is needed before any rollout claim, then repeat the S04 audit
+   on it; audit observation timestamps (`storetime` for chartevents/labs) and the
+   483/55,458 source action events that the ancestor fallback turns into
+   non-action tokens. Falsifier for needing the ETL variant: storetime-ordered
+   and starttime-ordered plans agree on nearly all pairs. CPU only.
 4. **E01 — controlled learned comparison.** Freeze corrected task definitions,
-   then run target-view × predictor-action ablations with the same valid calendar
-   pairs, seeds, regularization and token/compute accounting. Compare downstream
+   then run target-view × predictor-action ablations (including
+   `state_plan_window`/`state_action_count`) with the same valid calendar pairs,
+   seeds, regularization and token/compute accounting. Report the share of pairs
+   with an empty plan per arm. Compare downstream
    results and observation forecasts against persistence, AR, MLM and a tuned
    tabular model. Use tuning for selection; report all arms in final evaluation.
 5. **External applicability.** Only after a consequential result, adapt the

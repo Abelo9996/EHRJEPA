@@ -666,3 +666,456 @@ def test_the_gate_grid_plans_every_cell_at_one_budget() -> None:
     a["objective"].pop("state_actions"), b["objective"].pop("state_actions")
     assert a == b
     assert Path(REPO / seeing.objective.action_codes_file).exists()
+
+
+# --------------------------------------------------------------------------- #
+# Prediction-time inputs: plan window, action count, plan sources (S04)
+# --------------------------------------------------------------------------- #
+
+#: Seven events per day: observations at slots 0, 2, 4; actions at slots 1 and 3
+#: precede the last observation (slot 4, the pooled baseline position), slot 5
+#: ties with it in time but sorts after it, slot 6 is later in the same day.
+PLAN_OFFSETS = (0, 60, 60, 120, 600, 600, 900)
+PLAN_OBS = (0, 2, 4)
+PLAN_ECHO = (1, 3)
+PLAN_LATE = (5, 6)
+PLAN_DATE_ONLY = 63  # synthetic code treated as a date-only action source
+
+
+def _plan_batch(batch: int = 2) -> dict[str, torch.Tensor]:
+    g = torch.Generator().manual_seed(7)
+    times, codes = [], []
+    for w in range(N_WINDOWS):
+        for slot, off in enumerate(PLAN_OFFSETS):
+            times.append(w * DAY + off)
+            lo, hi = (4, ACTION_LO) if slot in PLAN_OBS else (ACTION_LO, PLAN_DATE_ONLY)
+            codes.append(int(torch.randint(lo, hi, (1,), generator=g)))
+    length = len(times)
+    return {
+        "code_id": torch.tensor(codes).repeat(batch, 1),
+        "value_bin": torch.randint(0, 11, (batch, length), generator=g),
+        "value_z": torch.randn(batch, length, generator=g),
+        "age": torch.rand(batch, length, generator=g) * 90,
+        "log_delta": torch.rand(batch, length, generator=g) * 3,
+        "attention_mask": torch.ones(batch, length, dtype=torch.long),
+        "time_min": torch.tensor(times).repeat(batch, 1),
+        "at_end": torch.ones(batch, dtype=torch.bool),
+    }
+
+
+def _slots(window: int, slots: tuple[int, ...]) -> list[int]:
+    return [window * len(PLAN_OFFSETS) + s for s in slots]
+
+
+def _plan_model(**overrides) -> EHRStateModel:
+    torch.manual_seed(0)
+    model = EHRStateModel(_config(**overrides))
+    table = torch.zeros(VOCAB, dtype=torch.bool)
+    table[ACTION_LO:] = True
+    plan = None
+    if model.config.state_plan_sources != "all":
+        plan = table.clone()
+        plan[PLAN_DATE_ONLY] = False
+    model.set_code_tables(table, plan=plan)
+    return model.eval()
+
+
+def _plan_inputs(model: EHRStateModel, batch: dict, t: int, k: int) -> dict[str, torch.Tensor]:
+    """Row 0's predictor inputs and prediction for the pair ``(t, t + k)``."""
+    with torch.no_grad():
+        pairs = model.build_pairs(batch, compute_targets=False)
+        slot = model.config.state_horizons.index(k)
+        hit = ((pairs.rows[slot] == 0) & (pairs.cols[slot] == t)).nonzero(as_tuple=True)[0]
+        assert hit.numel() == 1, (t, k)
+        i = int(hit)
+        state = pairs.states[0, t]
+        mean, count = pairs.act_mean[slot][i], pairs.act_count[slot][i]
+        action = model.action_vector(mean[None], count[None])[0]
+        log_dt = pairs.log_dt[slot][i]
+        predicted = model.predict(state[None], action[None], slot, log_dt[None])[0]
+    return {
+        "states": pairs.states[0, : t + 1],
+        "act_mean": mean,
+        "act_count": count,
+        "action": action,
+        "log_dt": log_dt,
+        "prediction": predicted,
+    }
+
+
+def _same(a: dict, b: dict, *keys: str) -> bool:
+    return all(torch.equal(a[key], b[key]) for key in keys)
+
+
+def test_plan_switches_are_validated_at_model_and_config_load() -> None:
+    for name, bad in (
+        ("state_plan_window", "after"),
+        ("state_plan_sources", "admin_only"),
+        ("state_action_count", "maybe"),
+    ):
+        with pytest.raises(ValueError, match=name):
+            _model(**{name: bad})
+        with pytest.raises(ValueError, match=name):
+            load_config(DEBUG_CONFIG, [f"objective.{name}={bad}"])
+    with pytest.raises(ValueError, match="plan table"):
+        _model(state_plan_sources="exclude_date_only")  # no plan table installed
+    with pytest.raises(ValueError, match="plan table"):
+        EHRStateModel(_config()).set_code_tables(
+            torch.zeros(VOCAB, dtype=torch.bool), plan=torch.zeros(VOCAB, dtype=torch.bool)
+        )
+
+
+def test_plan_windows_partition_the_legacy_plan_into_echo_first_window_and_later() -> None:
+    """Pins where each mode draws its plan, with counts from the fixture."""
+    batch = _plan_batch()
+    t, k = 1, 2  # windows t and t+1 each hold 2 echo + 2 late actions
+    counts = {
+        mode: float(_plan_inputs(_plan_model(state_plan_window=mode), batch, t, k)["act_count"])
+        for mode in ("windows", "after_state", "first_window")
+    }
+    assert counts == {"windows": 8.0, "after_state": 6.0, "first_window": 2.0}
+    # first_window gives one plan for every horizon; legacy grows with k.
+    first = _plan_model(state_plan_window="first_window")
+    assert float(_plan_inputs(first, batch, t, 4)["act_count"]) == 2.0
+    assert float(_plan_inputs(_plan_model(), batch, t, 4)["act_count"]) == 16.0
+
+
+@pytest.mark.parametrize("pool", ["last", "mean", "attn"])
+@pytest.mark.parametrize("mode", ["after_state", "first_window"])
+def test_new_plan_tokens_are_invisible_to_the_baseline_state(pool: str, mode: str) -> None:
+    """(a) and (c): plan content cannot move s_t; it does move the action input."""
+    model = _plan_model(state_pool=pool, state_plan_window=mode)
+    batch = _plan_batch()
+    t, k = 1, 2
+    base = _plan_inputs(model, batch, t, k)
+    changed = _plan_inputs(model, _tamper(batch, _slots(t, PLAN_LATE), action=True), t, k)
+    assert _same(base, changed, "states")
+    assert not torch.allclose(base["act_mean"], changed["act_mean"])
+    assert not torch.allclose(base["prediction"], changed["prediction"])
+    # Positive control: a pre-baseline observation of window t moves s_t.
+    observed = _plan_inputs(model, _tamper(batch, _slots(t, (2,)), action=False), t, k)
+    assert not torch.allclose(base["states"][t], observed["states"][t])
+    # Echo actions (before the baseline) move s_t but are not in the plan.
+    echoed = _plan_inputs(model, _tamper(batch, _slots(t, PLAN_ECHO), action=True), t, k)
+    assert not torch.allclose(base["states"][t], echoed["states"][t])
+    assert _same(base, echoed, "act_mean", "act_count", "action")
+
+
+@pytest.mark.parametrize("pool", ["last", "mean", "attn"])
+def test_legacy_plan_echoes_actions_already_inside_the_baseline_state(pool: str) -> None:
+    """(e) for (a): the legacy plan contains tokens that s_t has attended to."""
+    model = _plan_model(state_pool=pool)
+    batch = _plan_batch()
+    t, k = 1, 2
+    base = _plan_inputs(model, batch, t, k)
+    echoed = _plan_inputs(model, _tamper(batch, _slots(t, PLAN_ECHO), action=True), t, k)
+    assert not torch.allclose(base["states"][t], echoed["states"][t])
+    assert not torch.allclose(base["act_mean"], echoed["act_mean"])
+
+
+@pytest.mark.parametrize("horizon_mode", ["occupied", "calendar"])
+def test_first_window_plan_ignores_actions_after_the_first_decision_window(horizon_mode) -> None:
+    """(b) and its legacy violation (e): later actions reach only the legacy plan."""
+    batch = _plan_batch()
+    t, k = 1, 2
+    later = [p for w in range(t + 1, N_WINDOWS) for p in _slots(w, PLAN_ECHO + PLAN_LATE)]
+    changed = _tamper(batch, later, action=True, seed=5)
+    first = _plan_model(state_plan_window="first_window", state_horizon_mode=horizon_mode)
+    a, b = _plan_inputs(first, batch, t, k), _plan_inputs(first, changed, t, k)
+    assert _same(a, b, "states", "act_mean", "act_count", "action", "log_dt", "prediction")
+    legacy = _plan_model(state_horizon_mode=horizon_mode)
+    a, b = _plan_inputs(legacy, batch, t, k), _plan_inputs(legacy, changed, t, k)
+    assert _same(a, b, "states")
+    assert not torch.allclose(a["act_mean"], b["act_mean"])
+    # after_state keeps actions up to the target window: also moved, by design.
+    after = _plan_model(state_plan_window="after_state", state_horizon_mode=horizon_mode)
+    a, b = _plan_inputs(after, batch, t, k), _plan_inputs(after, changed, t, k)
+    assert _same(a, b, "states") and not torch.allclose(a["act_mean"], b["act_mean"])
+    # ... but not actions at or after the target window.
+    target_on = [p for w in range(t + k, N_WINDOWS) for p in _slots(w, PLAN_ECHO + PLAN_LATE)]
+    beyond = _plan_inputs(after, _tamper(batch, target_on, action=True, seed=9), t, k)
+    assert _same(a, beyond, "states", "act_mean", "act_count", "action", "prediction")
+
+
+def test_without_the_count_term_plan_size_alone_does_not_reach_the_predictor() -> None:
+    """(d): duplicating a plan action keeps its mean; only the count term sees it."""
+    batch = _plan_batch()
+    t, k = 1, 1
+    first, second = _slots(t, PLAN_LATE)
+    for key in ("code_id", "value_bin", "value_z"):
+        batch[key][:, second] = batch[key][:, first]
+    # Drop the duplicate and pad at the end: the same length keeps the encoder's
+    # arithmetic identical, so any change would be information, not rounding.
+    length = batch["code_id"].shape[1]
+    keep = [p for p in range(length) if p != second] + [length - 1]
+    single = {key: v[:, keep].clone() if v.ndim == 2 else v for key, v in batch.items()}
+    single["attention_mask"][:, -1] = 0
+    for counted in (False, True):
+        model = _plan_model(
+            state_plan_window="first_window",
+            state_horizon_mode="calendar",
+            state_action_count=counted,
+        )
+        two, one = _plan_inputs(model, batch, t, k), _plan_inputs(model, single, t, k)
+        assert (float(two["act_count"]), float(one["act_count"])) == (2.0, 1.0)
+        assert _same(two, one, "states", "act_mean", "log_dt")
+        if counted:  # positive control: the legacy count term separates them
+            assert not torch.allclose(two["action"], one["action"])
+        else:
+            assert _same(two, one, "action", "prediction")
+
+
+def test_date_only_sources_can_be_kept_out_of_the_plan() -> None:
+    batch = _plan_batch()
+    t, k = 1, 1
+    late = _slots(t, PLAN_LATE)
+    batch["code_id"][:, late[0]] = PLAN_DATE_ONLY
+    changed = {key: v.clone() for key, v in batch.items()}
+    changed["value_bin"][:, late[0]] = (changed["value_bin"][:, late[0]] + 3) % 11
+    changed["value_z"][:, late[0]] += 1.0
+    model = _plan_model(state_plan_window="first_window", state_plan_sources="exclude_date_only")
+    assert model.plan_table is not None and not bool(model.plan_table[PLAN_DATE_ONLY])
+    a, b = _plan_inputs(model, batch, t, k), _plan_inputs(model, changed, t, k)
+    assert float(a["act_count"]) == 1.0
+    assert _same(a, b, "states", "act_mean", "act_count", "action")
+    every = _plan_model(state_plan_window="first_window")
+    a, b = _plan_inputs(every, batch, t, k), _plan_inputs(every, changed, t, k)
+    assert float(a["act_count"]) == 2.0 and not torch.allclose(a["act_mean"], b["act_mean"])
+    # The buffer exists only when selected, so legacy state_dicts keep their keys.
+    assert "plan_table" in model.state_dict() and "plan_table" not in every.state_dict()
+
+
+def test_corrected_inputs_train_step_save_and_reload(tmp_path: Path) -> None:
+    """(g): all corrected switches together: finite loss, gradients, exact reload."""
+    overrides = dict(
+        target_mode="ema",
+        state_target_view="observations",
+        state_horizon_mode="calendar",
+        state_plan_window="first_window",
+        state_action_count=False,
+        state_plan_sources="exclude_date_only",
+    )
+    model = _plan_model(**overrides).train()
+    objective = LatentObjective(
+        ObjectiveConfig(
+            kind="state",
+            lambda_recon=0.1,
+            state_horizon_mode="calendar",
+            state_plan_window="first_window",
+            state_action_count=False,
+            state_plan_sources="exclude_date_only",
+        ),
+        recon_head=model.recon_head,
+    )
+    optimizer = torch.optim.AdamW([p for p in model.parameters() if p.requires_grad], lr=1e-3)
+    losses = objective(model(_plan_batch()))
+    assert torch.isfinite(losses["loss"]) and float(losses["state_pairs"]) > 0
+    losses["loss"].backward()
+    assert model.act_proj.weight.grad is not None
+    assert model.act_count_enc.parameters().__next__().grad is None  # count term unused
+    optimizer.step()
+    model.update_ema(0.9)
+    path = tmp_path / "state.pt"
+    torch.save({"model": model.state_dict(), "model_config": vars(model.config)}, path)
+    saved = torch.load(path, weights_only=False)
+    reloaded = EHRStateModel(EHRJEPAConfig.from_mapping(saved["model_config"]))
+    reloaded.load_state_dict(saved["model"])
+    model.eval(), reloaded.eval()
+    assert torch.equal(reloaded.plan_table, model.plan_table)
+    with torch.no_grad():
+        before, after = model(_plan_batch()), reloaded(_plan_batch())
+    torch.testing.assert_close(before.predictions, after.predictions, atol=0, rtol=0)
+    torch.testing.assert_close(before.targets, after.targets, atol=0, rtol=0)
+
+
+@requires_cache
+def test_trainer_runs_corrected_inputs_and_records_them_in_the_checkpoint(tmp_path) -> None:
+    from ehrjepa.data.actions import DATE_ONLY_ACTION_PREFIXES
+
+    out = tmp_path / "corrected"
+    overrides = [
+        "objective.kind=state",
+        "model.causal=true",
+        "model.target_mode=ema",
+        "objective.lambda_recon=0.1",
+        "objective.state_window_hours=4",
+        f"objective.action_codes_file={ITEMS}",
+        "objective.state_target_view=observations",
+        "objective.state_horizon_mode=calendar",
+        "objective.state_plan_window=first_window",
+        "objective.state_action_count=false",
+        "objective.state_plan_sources=exclude_date_only",
+        "run.steps=4",
+        "run.log_every=2",
+        f"run.out_dir={out}",
+        "data.max_len=128",
+    ]
+    trainer = Trainer(load_config(DEBUG_CONFIG, overrides))
+    assert np.isfinite(trainer.train()["loss"])
+    model, _ = probe.load_encoder(out / "final.pt")
+    assert isinstance(model, EHRStateModel)
+    assert model.config.state_plan_window == "first_window"
+    assert model.config.state_action_count is False
+    assert model.config.state_plan_sources == "exclude_date_only"
+    assert model.plan_table is not None
+    codes = trainer.dataset.vocab.codes
+    date_only = torch.from_numpy(code_flags(codes, DATE_ONLY_ACTION_PREFIXES))
+    assert int(date_only.sum()) > 0
+    assert not bool((model.plan_table & date_only).any())
+    assert torch.equal(model.plan_table, model.action_table & ~date_only)
+    # Same semantics: resuming is allowed.
+    Trainer(load_config(DEBUG_CONFIG, overrides)).load_checkpoint(out / "final.pt")
+
+
+@requires_cache
+@pytest.mark.parametrize(
+    ("setting", "value"),
+    [
+        ("state_plan_window", "after_state"),
+        ("state_plan_window", "first_window"),
+        ("state_action_count", "false"),
+        ("state_plan_sources", "exclude_date_only"),
+    ],
+)
+def test_resume_rejects_changing_plan_semantics(tmp_path, setting, value) -> None:
+    """(f): either direction, including legacy checkpoints without the field."""
+    base = ["objective.kind=state", f"run.out_dir={tmp_path / 'run'}"]
+    changed = Trainer(load_config(DEBUG_CONFIG, [*base, f"objective.{setting}={value}"]))
+    old = changed.state_dict()
+    old["model_config"] = dict(old["model_config"])
+    old["model_config"].pop(setting)
+    legacy_path = tmp_path / "legacy.pt"
+    torch.save(old, legacy_path)
+    with pytest.raises(ValueError, match="start a separate ablation run"):
+        changed.load_checkpoint(legacy_path)
+    new_path = tmp_path / "new.pt"
+    torch.save(changed.state_dict(), new_path)
+    legacy = Trainer(load_config(DEBUG_CONFIG, base))
+    with pytest.raises(ValueError, match="start a separate ablation run"):
+        legacy.load_checkpoint(new_path)
+    changed.load_checkpoint(new_path)  # same value: accepted
+
+
+def test_plan_audit_splits_the_legacy_plan_and_agrees_with_the_model() -> None:
+    from ehrjepa.eval.state_inputs import plan_composition
+
+    counts = plan_composition(_plan_model(), [_plan_batch()])
+    # Two identical rows; per pair: 2 echo + 2 first-window + 4 per later window.
+    expected = {"1": (10, 20, 20, 0), "2": (8, 16, 16, 32), "4": (4, 8, 8, 48)}
+    for k, (pairs, echo, first, later) in expected.items():
+        row = counts[k]
+        assert (row["pairs"], row["echo_tokens"]) == (pairs, echo)
+        assert (row["first_window_tokens"], row["after_first_window_tokens"]) == (first, later)
+        assert row["legacy_plan_tokens"] == echo + first + later
+        assert row["after_a_post_baseline_observation_tokens"] == later
+        assert row["echo_tokens_tied_with_baseline_time"] == 0
+        assert row["model_count_mismatches"] == 0
+        assert row["empty_plans_first_window"] == 0
+    # Original fixture: every action precedes its window's last observation.
+    plain = plan_composition(_model(), [_batch()])
+    for k, row in plain.items():
+        assert row["empty_plans_first_window"] == row["pairs"] > 0
+        assert row["first_window_tokens"] == 0 and row["model_count_mismatches"] == 0
+        assert row["empty_plans_after_state"] == (row["pairs"] if k == "1" else 0)
+    with pytest.raises(ValueError, match="state_plan_sources"):
+        plan_composition(_plan_model(state_plan_sources="exclude_date_only"), [_plan_batch()])
+
+
+def test_date_only_placement_stays_within_each_patient(tmp_path: Path) -> None:
+    import polars as pl
+
+    from ehrjepa.eval.state_inputs import date_only_placement
+
+    obs, other, dated = 10, ACTION_LO + 1, PLAN_DATE_ONLY
+    # Patient A ends on an action; patient B's first observation is in the same
+    # 4 h window and must not count as following it.
+    codes = [dated, obs, obs, other] + [obs, dated, obs, other, obs]
+    times = [0, 60, 600, 700] + [710, DAY, DAY + 300, DAY + 360, DAY + 420]
+    np.save(tmp_path / "code_id.npy", np.asarray(codes, dtype=np.int32))
+    np.save(tmp_path / "time_min.npy", np.asarray(times, dtype=np.int64))
+    pl.DataFrame({"offset": [0, 4], "length": [4, 5]}).write_parquet(tmp_path / "subjects.parquet")
+    action = np.zeros(VOCAB, dtype=bool)
+    action[ACTION_LO:] = True
+    date_only = np.zeros(VOCAB, dtype=bool)
+    date_only[dated] = True
+    out = date_only_placement(tmp_path, action, date_only, 240)
+    window = "followed_by_an_observation_in_the_same_240min_window"
+    assert out["date_only_action_tokens"] == {
+        "tokens": 2,
+        "followed_by_a_same_day_observation": 2,
+        window: 1,
+    }
+    assert out["other_action_tokens"] == {
+        "tokens": 2,
+        "followed_by_a_same_day_observation": 1,
+        window: 1,
+    }
+
+
+def test_timestamp_classes_need_matching_evidence() -> None:
+    from ehrjepa.eval.state_inputs import classify, source_of
+
+    base = {"raw_table": "hosp/procedures_icd", "share_at_midnight": 1.0}
+    assert classify({**base, "measured_raw_column_match_share": {"chartdate": 1.0}}) == (
+        "date_only_billing_timed"
+    )
+    assert (
+        classify(
+            {
+                **base,
+                "share_at_midnight": 0.9,
+                "measured_raw_column_match_share": {"chartdate": 1.0},
+            }
+        )
+        == "undetermined"
+    )
+    assert classify({**base, "measured_raw_column_match_share": {"chartdate": 0.8}}) == (
+        "undetermined"
+    )
+    icu = {"raw_table": "icu/inputevents", "share_at_midnight": 0.0}
+    match = {"starttime": 0.4, "storetime": 1.0}
+    assert classify({**icu, "measured_raw_column_match_share": match}) == "documentation_timed"
+    starts = {"starttime": 1.0, "storetime": 0.4}
+    assert classify({**icu, "measured_raw_column_match_share": starts}) == "undetermined"
+    rx = {"raw_table": "hosp/prescriptions", "share_at_midnight": 0.0}
+    assert classify({**rx, "measured_raw_column_match_share": {"starttime": 1.0}}) == (
+        "order_timed"
+    )
+    links = {"225792": "procedureevents", "220490": "ingredientevents"}
+    assert source_of("NDC/0001", links) == "NDC/"
+    assert source_of("MIMIC_IV_ITEM/225158/Continuous Med", links) == "inputevents"
+    assert source_of("MIMIC_IV_ITEM/225792", links) == "procedureevents"
+    assert source_of("MIMIC_IV_ITEM/220490", links) == "ingredientevents"
+
+
+RAW_DEMO = REPO / "data" / "mimic-iv-demo" / "mimic-iv-clinical-database-demo-2.2"
+
+
+@requires_cache
+@pytest.mark.skipif(not (RAW_DEMO / "hosp").is_dir(), reason="raw MIMIC-IV demo is absent")
+def test_state_input_audit_cli_runs_on_the_demo(tmp_path: Path) -> None:
+    import json
+
+    from ehrjepa.data.actions import DATE_ONLY_ACTION_PREFIXES
+    from ehrjepa.eval.state_inputs import main
+
+    out = tmp_path / "audit.json"
+    argv = ["--cache", str(DEMO_CACHE), "--meds", str(REPO / "data" / "meds" / "mimic-demo")]
+    argv += ["--raw", str(RAW_DEMO), "--codes-file", str(ITEMS), "--out", str(out)]
+    threads = torch.get_num_threads()
+    try:  # main() pins one thread; later tests' recorded checksums need the default
+        assert main([*argv, "--seeds", "0", "--batches", "2"]) == 0
+    finally:
+        torch.set_num_threads(threads)
+    report = json.loads(out.read_text())
+    assert report["split"] == "train" and report["model_count_mismatches"] == 0
+    text = out.read_text()
+    assert 'subject_id":' not in text and 'hadm_id":' not in text
+    sources = report["timestamps"]["sources"]
+    for prefix in DATE_ONLY_ACTION_PREFIXES:
+        assert sources[prefix]["classification"] == "date_only_billing_timed"
+    # The S01/S02 action table (codes file only) is reported as a cross-check.
+    assert (
+        report["cross_check_codes_file_only_table"]["action_vocab_codes"]
+        < (report["action_vocab_codes"])
+    )

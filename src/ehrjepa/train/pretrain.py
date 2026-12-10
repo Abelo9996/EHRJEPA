@@ -57,7 +57,18 @@ from ehrjepa.utils.runtime import (
     seed_everything,
 )
 
-__all__ = ["LOG_COLUMNS", "Trainer", "cosine_lr", "main"]
+__all__ = ["LOG_COLUMNS", "STATE_SEMANTIC_DEFAULTS", "Trainer", "cosine_lr", "main"]
+
+#: ``objective.kind: state`` switches that change what is learned, with the value
+#: a checkpoint written before the switch existed implies. Resuming a checkpoint
+#: under a different value is refused: each value is a separate ablation run.
+STATE_SEMANTIC_DEFAULTS: tuple[tuple[str, object], ...] = (
+    ("state_target_view", "all"),
+    ("state_horizon_mode", "occupied"),
+    ("state_plan_window", "windows"),
+    ("state_action_count", True),
+    ("state_plan_sources", "all"),
+)
 
 #: CSV columns, in order. TensorBoard gets the same scalars under ``train/``.
 #: A run writes every column; the ones its objective does not produce stay empty
@@ -279,7 +290,11 @@ class Trainer:
 
     def _install_code_tables(self) -> None:
         """Fill the state model's action/admission tables from the cache vocabulary."""
-        from ehrjepa.data.actions import DEFAULT_ADMISSION_PREFIXES, code_flags
+        from ehrjepa.data.actions import (
+            DATE_ONLY_ACTION_PREFIXES,
+            DEFAULT_ADMISSION_PREFIXES,
+            code_flags,
+        )
 
         objective = self.config.objective
         codes = self.dataset.vocab.codes
@@ -287,7 +302,10 @@ class Trainer:
             codes, objective.action_prefixes, objective.action_patterns, objective.action_codes_file
         )
         admission = code_flags(codes, DEFAULT_ADMISSION_PREFIXES)
-        self.model.set_code_tables(torch.from_numpy(action), torch.from_numpy(admission))
+        plan = None
+        if objective.state_plan_sources == "exclude_date_only":
+            plan = torch.from_numpy(action & ~code_flags(codes, DATE_ONLY_ACTION_PREFIXES))
+        self.model.set_code_tables(torch.from_numpy(action), torch.from_numpy(admission), plan)
         head = self.dataset._arrays["code_id"][:20_000_000]
         share = float(action[head].mean()) if len(head) else 0.0
         print(
@@ -296,6 +314,8 @@ class Trainer:
             f"window {objective.state_window_hours:g}h/{objective.state_anchor}, "
             f"pool {objective.state_pool}, horizons {objective.state_horizons}, "
             f"targets {objective.state_target_view}, horizon mode {objective.state_horizon_mode}, "
+            f"plan {objective.state_plan_window}/{objective.state_plan_sources}"
+            f"{'' if objective.state_action_count else ' (no count)'}, "
             f"actions {'on' if objective.state_actions else 'OFF (action_blind)'}",
             flush=True,
         )
@@ -372,7 +392,7 @@ class Trainer:
         """
         state = torch.load(path, map_location=self.device, weights_only=False)
         if self.kind == "state":
-            for name, default in (("state_target_view", "all"), ("state_horizon_mode", "occupied")):
+            for name, default in STATE_SEMANTIC_DEFAULTS:
                 saved = state.get("model_config", {}).get(name, default)
                 current = getattr(self.model_config, name)
                 if saved != current:

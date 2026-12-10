@@ -16,6 +16,15 @@ the validity checks.
   exact-calendar lookup fixes this without allocating empty periods.
 - Both changes are explicit config ablations. Legacy checkpoint defaults remain
   intact, and resuming under different target/horizon semantics is rejected.
+- [State input cycle S04](experiments/state-input-integrity/README.md): on demo
+  crops (calendar, k=1) 968/1092 legacy plan tokens were already inside `s_t`; at
+  k=4, 454/701 came after window t. New opt-in `state_plan_window`
+  (`after_state`/`first_window`), `state_action_count: false` and
+  `state_plan_sources: exclude_date_only`, with noninterference and resume tests;
+  legacy outputs unchanged. `first_window` plans are empty for 179/210 k=1 pairs.
+  Source timing: ICD/HCPCS date-only, prescriptions order-timed, ICU actions
+  `storetime`-timed; none administration-timed. The S01/S02 audit used a
+  codes-file-only action table (53 vs 807 codes); not yet rerun.
 - These are local structural results, not trained performance or causal results.
 
 ## Ordered work
@@ -25,7 +34,7 @@ the validity checks.
 | 1 | Audit PC's actual `mimic-iv` paper label cohort, then `mimic-iv-full` separately | Aggregate all/split timing counts, zero input/label inconsistencies, explicit cohort identities | SSH `gpu` currently times out; CPU only |
 | 2 | Audit saved state checkpoint with `ehrjepa.eval.state_integrity` on training crops | Quantify target dependence after training; distinguish direct content from constant-target controls | PC checkpoint access; CPU feasible but runtime unmeasured |
 | 3 | Version corrected downstream task definitions | Clinical decision point, index-stay exclusions, observation/censoring rules and cohort accounting tested; original labels preserved | Full-data audit and task design review |
-| 4 | Fix prediction-time state/action semantics and timestamp handling | No action-plan echo in online pre-action state; no post-baseline action/count/time shortcuts; invariance tests and meaningful observation targets | Local engineering plus raw-data verification |
+| 4 | Fix prediction-time state/action semantics and timestamp handling | Done locally (S04): opt-in plan/count/source switches, invariance tests, demo audit. Open: plans follow record order and ICU records are `storetime`-stamped; rerun S01/S02 under the trainer taxonomy; audit observation timestamps; full-MIMIC numbers | Local CPU; full MIMIC needs PC access |
 | 5 | Freeze a small controlled training experiment | Target-view × explicit-action-input arms on identical calendar pairs; matched weights, seeds, compute accounting; specified observation-forecast and downstream outcomes | 1–4; owner releases GPU |
 | 6 | Run short training pilot, inspect tuning results, keep/revise/reject | Finite losses, no collapse, enough exact-time pairs; effect distinguished from persistence/action-only controls | 5; measured cap before launch |
 | 7 | Confirm on frozen held-out protocol | Three pretraining seeds for headline learned results, subject/seed uncertainty, all arms reported, tuned tabular and released-model comparators | 6 and frozen valid tasks |

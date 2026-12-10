@@ -48,6 +48,26 @@ with a later observation. Sparse lookup avoids allocating years of empty bins.
 The predictor receives the nominal bin offset, not time to a future event.
 This mode requires calendar anchors; it does not fix the action-plan semantics.
 
+Prediction-time inputs (``state_plan_window``, ``state_action_count``,
+``state_plan_sources``). The legacy plan (``windows``) is every action of
+windows ``t .. t+k-1``. Two consequences follow from the code above: (1) actions
+of window ``t`` that sit before its last observation token were already attended
+to by every pooled row of ``s_t``, so they enter twice (state and plan); (2) for
+``t+k > t+1`` the plan, and its count, include actions recorded after
+post-baseline observations. ``after_state`` keeps only plan actions strictly
+after the last observation token of window ``t`` (the latest position any pooled
+row of ``s_t`` can see), up to the target window. ``first_window`` keeps only
+those in the remainder of window ``t``: no action recorded after a post-baseline
+observation, and one plan for every horizon. ``state_action_count: false`` drops
+the ``log1p(count)`` term. ``state_plan_sources: exclude_date_only`` drops
+codes with date-only source timestamps (installed as ``plan_table`` by the
+trainer) from the plan; those tokens remain in the encoder input. None of these
+change pairs or targets. With ``state_horizon_mode: occupied`` the time input
+``Δt`` still reads the first event time of the target window (post-baseline);
+``calendar`` replaces it with the nominal offset. Under ``admission`` anchors a
+post-baseline admission event can end window ``t`` early and so shorten a
+``first_window`` plan.
+
 The next-code AR loss rides along exactly as in :class:`EHRNextLatent`
 (``lambda_recon``), so ``loss = lambda_pred * state + lambda_recon * AR`` --
 the same two weights, in the same places, as the hybrid.
@@ -72,9 +92,19 @@ from ehrjepa.models.latent import _cat, _cat_index, _CausalLatent
 from ehrjepa.models.layers import ScalarEncoder
 from ehrjepa.objectives.ar import next_code_targets
 
-__all__ = ["STATE_POOLS", "EHRStateModel", "StatePairs", "StatePool"]
+__all__ = [
+    "STATE_PLAN_SOURCES",
+    "STATE_PLAN_WINDOWS",
+    "STATE_POOLS",
+    "EHRStateModel",
+    "StatePairs",
+    "StatePool",
+]
 
 STATE_POOLS = ("last", "mean", "attn")
+#: ``windows`` is the legacy plan; the other two start after the pooled state.
+STATE_PLAN_WINDOWS = ("windows", "after_state", "first_window")
+STATE_PLAN_SOURCES = ("all", "exclude_date_only")
 
 
 class StatePool(nn.Module):
@@ -138,8 +168,8 @@ class StatePairs:
     rows: list[Tensor]  # per horizon: batch index of each pair
     cols: list[Tensor]  # per horizon: window index t of each pair
     target_cols: list[Tensor]  # per horizon: compact index of the target window
-    act_mean: list[Tensor]  # per horizon: (N, D) mean action content embedding
-    act_count: list[Tensor]  # per horizon: (N,) actions in windows t..t+k-1
+    act_mean: list[Tensor]  # per horizon: (N, D) mean plan-action content embedding
+    act_count: list[Tensor]  # per horizon: (N,) plan actions (see ``state_plan_window``)
     log_dt: list[Tensor]  # per horizon: (N,) log1p hours from window t to t+k
     action_frac: Tensor  # scalar: share of valid tokens that are actions
 
@@ -164,6 +194,12 @@ class EHRStateModel(_CausalLatent):
             raise ValueError("state_horizon_mode must be 'occupied' or 'calendar'")
         if config.state_horizon_mode == "calendar" and config.state_anchor != "calendar":
             raise ValueError("calendar state_horizon_mode requires calendar state_anchor")
+        if config.state_plan_window not in STATE_PLAN_WINDOWS:
+            raise ValueError(f"state_plan_window must be one of {STATE_PLAN_WINDOWS}")
+        if not isinstance(config.state_action_count, bool):
+            raise ValueError("state_action_count must be a bool")
+        if config.state_plan_sources not in STATE_PLAN_SOURCES:
+            raise ValueError(f"state_plan_sources must be one of {STATE_PLAN_SOURCES}")
         super().__init__(config)
         dim = config.dim
         self.state_pool = StatePool(dim, config.state_pool)
@@ -185,6 +221,12 @@ class EHRStateModel(_CausalLatent):
         # machine rebuilds them from the checkpoint without the action config.
         self.register_buffer("action_table", torch.zeros(config.vocab_size, dtype=torch.bool))
         self.register_buffer("admission_table", torch.zeros(config.vocab_size, dtype=torch.bool))
+        # Only when selected: an unconditional buffer would break strict loading
+        # of every existing checkpoint's ``state_dict``.
+        plan_table = None
+        if config.state_plan_sources != "all":
+            plan_table = torch.zeros(config.vocab_size, dtype=torch.bool)
+        self.register_buffer("plan_table", plan_table)
 
     @property
     def heads(self) -> nn.ModuleList:
@@ -199,12 +241,25 @@ class EHRStateModel(_CausalLatent):
             ]
         )
 
-    def set_code_tables(self, action: Tensor, admission: Tensor | None = None) -> None:
-        """Install the per-code action (and admission) flags, ``(vocab_size,)`` bool."""
+    def set_code_tables(
+        self, action: Tensor, admission: Tensor | None = None, plan: Tensor | None = None
+    ) -> None:
+        """Install the per-code action (and admission) flags, ``(vocab_size,)`` bool.
+
+        ``plan`` (codes allowed in the action plan) is required exactly when
+        ``state_plan_sources`` is not ``all``; it is intersected with ``action``.
+        """
+        if (plan is None) != (self.plan_table is None):
+            raise ValueError(
+                "a plan table is required iff state_plan_sources != 'all' "
+                f"(state_plan_sources={self.config.state_plan_sources!r})"
+            )
         with torch.no_grad():
             self.action_table.copy_(torch.as_tensor(action, dtype=torch.bool))
             if admission is not None:
                 self.admission_table.copy_(torch.as_tensor(admission, dtype=torch.bool))
+            if plan is not None and self.plan_table is not None:
+                self.plan_table.copy_(torch.as_tensor(plan, dtype=torch.bool) & self.action_table)
 
     @torch.no_grad()
     def update_ema(self, momentum: float) -> None:
@@ -291,15 +346,36 @@ class EHRStateModel(_CausalLatent):
             use_time=False,
         )
         dim = content.shape[-1]
-        act_sum = content.new_zeros(b * width, dim).index_add(
-            0, flat[is_action], content[is_action]
-        )
+        # ``is_plan`` is ``is_action`` itself under the legacy source rule, so the
+        # legacy arithmetic below is unchanged operation for operation.
+        is_plan = is_action
+        if self.plan_table is not None:
+            is_plan = is_action & self.plan_table[batch["code_id"]]
+        act_sum = content.new_zeros(b * width, dim).index_add(0, flat[is_plan], content[is_plan])
         act_n = torch.zeros(b * width, device=device).index_add(
-            0, flat[is_action], torch.ones(int(is_action.sum()), device=device)
+            0, flat[is_plan], torch.ones(int(is_plan.sum()), device=device)
         )
         zero_row = content.new_zeros(b, 1, dim, dtype=torch.float32)
         prefix = torch.cat((zero_row, act_sum.view(b, width, dim).float().cumsum(dim=1)), dim=1)
         prefix_n = torch.cat((act_n.new_zeros(b, 1), act_n.view(b, width).cumsum(dim=1)), dim=1)
+        plan_window = self.config.state_plan_window
+        if plan_window != "windows":
+            # The pooled baseline position of each window: its last observation.
+            # Every pooled row of ``s_t`` is at or before it, and the encoder is
+            # causal, so nothing after it can reach ``s_t``. Windows without an
+            # observation have no state and are never a baseline (-1 keeps all).
+            position = torch.arange(length, device=device).expand(b, length)
+            baseline = torch.full((b * width,), -1, dtype=torch.long, device=device)
+            baseline = baseline.scatter_reduce(
+                0, flat[is_obs], position[is_obs], reduce="amax", include_self=True
+            )
+            late = is_plan & (position > baseline[flat])
+            late_sum = content.new_zeros(b * width, dim).index_add(0, flat[late], content[late])
+            late_sum = late_sum.view(b, width, dim).float()
+            late_n = torch.zeros(b * width, device=device).index_add(
+                0, flat[late], torch.ones(int(late.sum()), device=device)
+            )
+            late_n = late_n.view(b, width)
 
         index = torch.arange(width, device=device)[None, :]
         at_end = batch.get("at_end")
@@ -332,8 +408,26 @@ class EHRStateModel(_CausalLatent):
                 keep = has_state[:, :-k] & target_ok[:, k:] if k < width else has_state[:, :0]
                 r, t = keep.nonzero(as_tuple=True)
                 u = t + k
-            total = prefix[r, u] - prefix[r, t]
-            count = prefix_n[r, u] - prefix_n[r, t]
+            if plan_window == "windows":
+                total = prefix[r, u] - prefix[r, t]
+                count = prefix_n[r, u] - prefix_n[r, t]
+            elif plan_window == "first_window":
+                # Indexed directly, not differenced, so tokens outside the
+                # remainder of window t cannot perturb it even by rounding.
+                total = late_sum[r, t]
+                count = late_n[r, t]
+            else:
+                # Late actions of window t plus every plan action of the windows
+                # strictly between t and the target. ``u - t <= k`` in both
+                # horizon modes, so k-1 masked adds cover it exactly.
+                total, count = late_sum[r, t], late_n[r, t]
+                window_sum = act_sum.view(b, width, dim).float()
+                window_n = act_n.view(b, width)
+                for j in range(1, k):
+                    inside = (t + j) < u
+                    col = (t + j).clamp(max=width - 1)
+                    total = total + torch.where(inside[:, None], window_sum[r, col], 0.0)
+                    count = count + torch.where(inside, window_n[r, col], 0.0)
             rows.append(r)
             cols.append(t)
             target_cols.append(u)
@@ -361,8 +455,14 @@ class EHRStateModel(_CausalLatent):
         )
 
     def action_vector(self, act_mean: Tensor, act_count: Tensor) -> Tensor:
-        """The predictor's action input; zeros under ``state_actions: false``."""
-        vec = self.act_proj(act_mean) + self.act_count_enc(torch.log1p(act_count))
+        """The predictor's action input; zeros under ``state_actions: false``.
+
+        ``state_action_count: false`` omits the count term (its encoder is still
+        built, so parameter shapes and initialization match the legacy model).
+        """
+        vec = self.act_proj(act_mean)
+        if self.config.state_action_count:
+            vec = vec + self.act_count_enc(torch.log1p(act_count))
         if not self.config.state_actions:
             return torch.zeros_like(vec)
         return vec

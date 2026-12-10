@@ -217,6 +217,14 @@ class EHRJEPAConfig:
     #: ``occupied`` is the legacy next-nonempty-window rule. ``calendar``
     #: requires an observation state exactly k calendar bins later.
     state_horizon_mode: str = "occupied"
+    #: Which actions form the predictor's plan. ``windows`` (legacy) is every
+    #: action of windows t..t+k-1; ``after_state`` and ``first_window`` start
+    #: strictly after the last observation pooled into ``s_t``.
+    state_plan_window: str = "windows"
+    #: Legacy ``true`` adds an encoding of log1p(plan action count).
+    state_action_count: bool = True
+    #: ``exclude_date_only`` drops date-stamped action sources from the plan.
+    state_plan_sources: str = "all"
 
     def __post_init__(self) -> None:
         if self.target_mode not in TARGET_MODES:
