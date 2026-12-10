@@ -193,6 +193,17 @@ class PretrainConfig:
         values["build_predictor"] = not latent
         values["horizons"] = list(self.objective.horizons)
         values["window_horizons"] = list(self.objective.window_horizons)
+        if self.objective.kind == "state":
+            values["state_horizons"] = list(self.objective.state_horizons)
+            values["state_window_minutes"] = max(1, round(self.objective.state_window_hours * 60))
+            values["state_anchor"] = self.objective.state_anchor
+            values["state_pool"] = self.objective.state_pool
+            values["state_actions"] = self.objective.state_actions
+            values["state_target_view"] = self.objective.state_target_view
+            values["state_horizon_mode"] = self.objective.state_horizon_mode
+            values["state_plan_window"] = self.objective.state_plan_window
+            values["state_action_count"] = self.objective.state_action_count
+            values["state_plan_sources"] = self.objective.state_plan_sources
         # ``code_init: text`` names one table per (cache, width) and there is
         # exactly one sensible place for it, so a grid cell says
         # ``model.code_init: text`` and nothing else. An explicit
@@ -262,6 +273,10 @@ def coerce_section(cls: type, values: Mapping[str, Any], where: str) -> dict[str
             continue
         if not isinstance(value, _SCALARS):
             raise ValueError(f"{where}.{key} expects {target.__name__}, got {type(value).__name__}")
+        if target is bool and isinstance(value, str):
+            # YAML already turned true/false/yes/no into bools; ``bool("flase")``
+            # would silently be True.
+            raise ValueError(f"{where}.{key} expects bool, got {value!r}")
         try:
             out[key] = target(value)
         except (TypeError, ValueError) as exc:

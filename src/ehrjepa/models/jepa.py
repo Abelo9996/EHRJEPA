@@ -202,6 +202,29 @@ class EHRJEPAConfig:
     #: ``objective.window_horizons``: the horizons in days ``window`` pools over,
     #: one learned horizon embedding row each.
     window_horizons: list[float] = field(default_factory=lambda: [30.0, 365.0])
+    #: ``objective.kind: state`` (:mod:`ehrjepa.models.state`), folded in from the
+    #: objective section so a checkpoint rebuilds the same predictor. Unused by
+    #: every other model, and absent from older checkpoints, which then load with
+    #: these defaults.
+    state_horizons: list[int] = field(default_factory=lambda: [1, 2, 4])
+    state_window_minutes: int = 1440
+    state_anchor: str = "calendar"
+    state_pool: str = "last"
+    state_actions: bool = True
+    #: Preserve legacy checkpoint semantics unless the observation-only target
+    #: ablation is explicitly selected. This changes targets, not online states.
+    state_target_view: str = "all"
+    #: ``occupied`` is the legacy next-nonempty-window rule. ``calendar``
+    #: requires an observation state exactly k calendar bins later.
+    state_horizon_mode: str = "occupied"
+    #: Which actions form the predictor's plan. ``windows`` (legacy) is every
+    #: action of windows t..t+k-1; ``after_state`` and ``first_window`` start
+    #: strictly after the last observation pooled into ``s_t``.
+    state_plan_window: str = "windows"
+    #: Legacy ``true`` adds an encoding of log1p(plan action count).
+    state_action_count: bool = True
+    #: ``exclude_date_only`` drops date-stamped action sources from the plan.
+    state_plan_sources: str = "all"
 
     def __post_init__(self) -> None:
         if self.target_mode not in TARGET_MODES:

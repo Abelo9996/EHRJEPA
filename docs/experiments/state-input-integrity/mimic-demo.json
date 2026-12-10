@@ -1,0 +1,737 @@
+{
+  "created_at": "2026-12-10T07:19:22.488684+00:00",
+  "experiment": "state_input_integrity_v1",
+  "weights": "random_initialization_not_trained (pair and plan counts do not use weights)",
+  "cache": "data/cache/mimic-demo",
+  "meds": "data/meds/mimic-demo",
+  "raw": "data/mimic-iv-demo/mimic-iv-clinical-database-demo-2.2",
+  "split": "train",
+  "cache_meta_sha256": "d7a6e18e1c18c328500e75cfdda08750f39d99c17c4deb95a943a7ba0dd7f05e",
+  "vocab_sha256": "a984aad1cb38595284ab94eab562df3581a3f16592ae40c1ae78238e82297443",
+  "meds_split_sha256": "bcb6f166b6f7ff4fff5d5d87d9f761d1bede5b06cb2360059b677e52c074f562",
+  "raw_table_sha256": {
+    "hosp/admissions.csv.gz": "910b9f160ffdf1e08ea673585393f347c773ccc87d66875c627584a903ae8493",
+    "hosp/emar.csv.gz": "f14a4b5597abcc2e8d62d291c7839347ef6260d4c548ea534ab62df6b2f49adc",
+    "hosp/hcpcsevents.csv.gz": "87f8af876aa6a608c6761068386e93e0c91b59ff2ce0d7a650fe8d5ba833247d",
+    "hosp/prescriptions.csv.gz": "33c392ba5b9299b08eca0a61911ba106f0aebdba26ed31b856bb9ffd49fe3654",
+    "hosp/procedures_icd.csv.gz": "68f21dcba9ae0c4b7faa3ef38aa950a8ebeb6d167bc74416314dccdcf28674e0",
+    "icu/d_items.csv.gz": "1690467a822345226a041c1149237c418aa60098c6b699fb4cef64d73588a01f",
+    "icu/ingredientevents.csv.gz": "c9b0afdca936a9485422f72d227b3d1942125bb6d969eef57fdf0233458c6b23",
+    "icu/inputevents.csv.gz": "69597dca47e554e16645ca505167e9f39b07c1724e915ba54ccfb40f5fa0078a",
+    "icu/procedureevents.csv.gz": "37454f286dc1eee6cef666b4fdf91452eb8bea6bfc3cf98d4ad179ebb4a741fa"
+  },
+  "codes_file_sha256": "c8c9573f032e76ff483b825a656cb1b71b8cba0389d33412fcb3646de37d7a59",
+  "codes_file_entries": 293,
+  "meds_etl_mimic_source_sha256": "4c067f07de3abdbc3c1d2a9d0068befe93ec12e1ff41dae24973000b4779883a",
+  "audit_code_sha256": "4c902fadc6e8d5b336001a405998715238c5d4d47f8e743f1bb5efd292722b07",
+  "model_code_sha256": "3b90ae61d1f71cdcaf731c695a0031f3410905f45b90785ff033364b419ac92b",
+  "actions_code_sha256": "b635f4d1e9378ae94e1dcd6b258ef7084077103126f164b30a404577e9c9cdc4",
+  "seeds": [
+    0,
+    1,
+    2
+  ],
+  "batches_per_seed": 8,
+  "batch_size": 4,
+  "max_len": 512,
+  "window_minutes": 240,
+  "horizons": [
+    1,
+    2,
+    4
+  ],
+  "action_table": "trainer default: DEFAULT_ACTION_PREFIXES + DEFAULT_ACTION_PATTERNS + codes file",
+  "action_vocab_codes": 807,
+  "date_only_vocab_codes": 73,
+  "sampled_crops": {
+    "per_seed": [
+      {
+        "seed": 0,
+        "crops": 32,
+        "valid_tokens": 16384,
+        "action_tokens": 1169,
+        "date_only_action_tokens": 10
+      },
+      {
+        "seed": 1,
+        "crops": 32,
+        "valid_tokens": 16384,
+        "action_tokens": 1060,
+        "date_only_action_tokens": 14
+      },
+      {
+        "seed": 2,
+        "crops": 32,
+        "valid_tokens": 16384,
+        "action_tokens": 1469,
+        "date_only_action_tokens": 10
+      }
+    ],
+    "total": {
+      "crops": 96,
+      "valid_tokens": 49152,
+      "action_tokens": 3698,
+      "date_only_action_tokens": 34
+    }
+  },
+  "plan": {
+    "occupied": {
+      "per_seed": [
+        {
+          "seed": 0,
+          "per_horizon": {
+            "1": {
+              "pairs": 141,
+              "legacy_plan_tokens": 347,
+              "echo_tokens": 289,
+              "echo_tokens_tied_with_baseline_time": 6,
+              "first_window_tokens": 58,
+              "after_first_window_tokens": 0,
+              "after_a_post_baseline_observation_tokens": 0,
+              "legacy_plan_date_only_tokens": 7,
+              "echo_date_only_tokens": 7,
+              "empty_plans_windows": 83,
+              "empty_plans_after_state": 125,
+              "empty_plans_first_window": 125,
+              "model_count_mismatches": 0
+            },
+            "2": {
+              "pairs": 119,
+              "legacy_plan_tokens": 429,
+              "echo_tokens": 154,
+              "echo_tokens_tied_with_baseline_time": 5,
+              "first_window_tokens": 52,
+              "after_first_window_tokens": 223,
+              "after_a_post_baseline_observation_tokens": 122,
+              "legacy_plan_date_only_tokens": 11,
+              "echo_date_only_tokens": 4,
+              "empty_plans_windows": 54,
+              "empty_plans_after_state": 63,
+              "empty_plans_first_window": 105,
+              "model_count_mismatches": 0
+            },
+            "4": {
+              "pairs": 97,
+              "legacy_plan_tokens": 523,
+              "echo_tokens": 109,
+              "echo_tokens_tied_with_baseline_time": 5,
+              "first_window_tokens": 48,
+              "after_first_window_tokens": 366,
+              "after_a_post_baseline_observation_tokens": 246,
+              "legacy_plan_date_only_tokens": 14,
+              "echo_date_only_tokens": 5,
+              "empty_plans_windows": 36,
+              "empty_plans_after_state": 40,
+              "empty_plans_first_window": 85,
+              "model_count_mismatches": 0
+            }
+          }
+        },
+        {
+          "seed": 1,
+          "per_horizon": {
+            "1": {
+              "pairs": 69,
+              "legacy_plan_tokens": 324,
+              "echo_tokens": 291,
+              "echo_tokens_tied_with_baseline_time": 9,
+              "first_window_tokens": 33,
+              "after_first_window_tokens": 0,
+              "after_a_post_baseline_observation_tokens": 0,
+              "legacy_plan_date_only_tokens": 0,
+              "echo_date_only_tokens": 0,
+              "empty_plans_windows": 29,
+              "empty_plans_after_state": 60,
+              "empty_plans_first_window": 60,
+              "model_count_mismatches": 0
+            },
+            "2": {
+              "pairs": 42,
+              "legacy_plan_tokens": 348,
+              "echo_tokens": 135,
+              "echo_tokens_tied_with_baseline_time": 2,
+              "first_window_tokens": 24,
+              "after_first_window_tokens": 189,
+              "after_a_post_baseline_observation_tokens": 149,
+              "legacy_plan_date_only_tokens": 3,
+              "echo_date_only_tokens": 0,
+              "empty_plans_windows": 7,
+              "empty_plans_after_state": 9,
+              "empty_plans_first_window": 35,
+              "model_count_mismatches": 0
+            },
+            "4": {
+              "pairs": 25,
+              "legacy_plan_tokens": 278,
+              "echo_tokens": 48,
+              "echo_tokens_tied_with_baseline_time": 0,
+              "first_window_tokens": 9,
+              "after_first_window_tokens": 221,
+              "after_a_post_baseline_observation_tokens": 161,
+              "legacy_plan_date_only_tokens": 8,
+              "echo_date_only_tokens": 0,
+              "empty_plans_windows": 1,
+              "empty_plans_after_state": 1,
+              "empty_plans_first_window": 21,
+              "model_count_mismatches": 0
+            }
+          }
+        },
+        {
+          "seed": 2,
+          "per_horizon": {
+            "1": {
+              "pairs": 110,
+              "legacy_plan_tokens": 515,
+              "echo_tokens": 472,
+              "echo_tokens_tied_with_baseline_time": 6,
+              "first_window_tokens": 43,
+              "after_first_window_tokens": 0,
+              "after_a_post_baseline_observation_tokens": 0,
+              "legacy_plan_date_only_tokens": 1,
+              "echo_date_only_tokens": 1,
+              "empty_plans_windows": 60,
+              "empty_plans_after_state": 100,
+              "empty_plans_first_window": 100,
+              "model_count_mismatches": 0
+            },
+            "2": {
+              "pairs": 90,
+              "legacy_plan_tokens": 514,
+              "echo_tokens": 201,
+              "echo_tokens_tied_with_baseline_time": 6,
+              "first_window_tokens": 36,
+              "after_first_window_tokens": 277,
+              "after_a_post_baseline_observation_tokens": 201,
+              "legacy_plan_date_only_tokens": 3,
+              "echo_date_only_tokens": 0,
+              "empty_plans_windows": 40,
+              "empty_plans_after_state": 44,
+              "empty_plans_first_window": 80,
+              "model_count_mismatches": 0
+            },
+            "4": {
+              "pairs": 75,
+              "legacy_plan_tokens": 483,
+              "echo_tokens": 92,
+              "echo_tokens_tied_with_baseline_time": 2,
+              "first_window_tokens": 35,
+              "after_first_window_tokens": 356,
+              "after_a_post_baseline_observation_tokens": 265,
+              "legacy_plan_date_only_tokens": 6,
+              "echo_date_only_tokens": 0,
+              "empty_plans_windows": 29,
+              "empty_plans_after_state": 30,
+              "empty_plans_first_window": 66,
+              "model_count_mismatches": 0
+            }
+          }
+        }
+      ],
+      "aggregate": {
+        "1": {
+          "pairs": 320,
+          "legacy_plan_tokens": 1186,
+          "echo_tokens": 1052,
+          "echo_tokens_tied_with_baseline_time": 21,
+          "first_window_tokens": 134,
+          "after_first_window_tokens": 0,
+          "after_a_post_baseline_observation_tokens": 0,
+          "legacy_plan_date_only_tokens": 8,
+          "echo_date_only_tokens": 8,
+          "empty_plans_windows": 172,
+          "empty_plans_after_state": 285,
+          "empty_plans_first_window": 285,
+          "model_count_mismatches": 0,
+          "share_of_legacy_plan_tokens_echo": 0.8870151770657673,
+          "share_of_legacy_plan_tokens_first_window": 0.11298482293423272,
+          "share_of_legacy_plan_tokens_after_first_window": 0.0,
+          "share_of_legacy_plan_tokens_after_a_post_baseline_observation": 0.0,
+          "share_of_pairs_empty_windows": 0.5375,
+          "share_of_pairs_empty_after_state": 0.890625,
+          "share_of_pairs_empty_first_window": 0.890625
+        },
+        "2": {
+          "pairs": 251,
+          "legacy_plan_tokens": 1291,
+          "echo_tokens": 490,
+          "echo_tokens_tied_with_baseline_time": 13,
+          "first_window_tokens": 112,
+          "after_first_window_tokens": 689,
+          "after_a_post_baseline_observation_tokens": 472,
+          "legacy_plan_date_only_tokens": 17,
+          "echo_date_only_tokens": 4,
+          "empty_plans_windows": 101,
+          "empty_plans_after_state": 116,
+          "empty_plans_first_window": 220,
+          "model_count_mismatches": 0,
+          "share_of_legacy_plan_tokens_echo": 0.37955073586367155,
+          "share_of_legacy_plan_tokens_first_window": 0.08675445391169635,
+          "share_of_legacy_plan_tokens_after_first_window": 0.533694810224632,
+          "share_of_legacy_plan_tokens_after_a_post_baseline_observation": 0.36560805577072036,
+          "share_of_pairs_empty_windows": 0.40239043824701193,
+          "share_of_pairs_empty_after_state": 0.46215139442231074,
+          "share_of_pairs_empty_first_window": 0.8764940239043825
+        },
+        "4": {
+          "pairs": 197,
+          "legacy_plan_tokens": 1284,
+          "echo_tokens": 249,
+          "echo_tokens_tied_with_baseline_time": 7,
+          "first_window_tokens": 92,
+          "after_first_window_tokens": 943,
+          "after_a_post_baseline_observation_tokens": 672,
+          "legacy_plan_date_only_tokens": 28,
+          "echo_date_only_tokens": 5,
+          "empty_plans_windows": 66,
+          "empty_plans_after_state": 71,
+          "empty_plans_first_window": 172,
+          "model_count_mismatches": 0,
+          "share_of_legacy_plan_tokens_echo": 0.1939252336448598,
+          "share_of_legacy_plan_tokens_first_window": 0.07165109034267912,
+          "share_of_legacy_plan_tokens_after_first_window": 0.7344236760124611,
+          "share_of_legacy_plan_tokens_after_a_post_baseline_observation": 0.5233644859813084,
+          "share_of_pairs_empty_windows": 0.3350253807106599,
+          "share_of_pairs_empty_after_state": 0.3604060913705584,
+          "share_of_pairs_empty_first_window": 0.8730964467005076
+        }
+      }
+    },
+    "calendar": {
+      "per_seed": [
+        {
+          "seed": 0,
+          "per_horizon": {
+            "1": {
+              "pairs": 81,
+              "legacy_plan_tokens": 287,
+              "echo_tokens": 236,
+              "echo_tokens_tied_with_baseline_time": 6,
+              "first_window_tokens": 51,
+              "after_first_window_tokens": 0,
+              "after_a_post_baseline_observation_tokens": 0,
+              "legacy_plan_date_only_tokens": 4,
+              "echo_date_only_tokens": 4,
+              "empty_plans_windows": 36,
+              "empty_plans_after_state": 68,
+              "empty_plans_first_window": 68,
+              "model_count_mismatches": 0
+            },
+            "2": {
+              "pairs": 59,
+              "legacy_plan_tokens": 315,
+              "echo_tokens": 119,
+              "echo_tokens_tied_with_baseline_time": 3,
+              "first_window_tokens": 45,
+              "after_first_window_tokens": 151,
+              "after_a_post_baseline_observation_tokens": 110,
+              "legacy_plan_date_only_tokens": 11,
+              "echo_date_only_tokens": 7,
+              "empty_plans_windows": 19,
+              "empty_plans_after_state": 25,
+              "empty_plans_first_window": 48,
+              "model_count_mismatches": 0
+            },
+            "4": {
+              "pairs": 39,
+              "legacy_plan_tokens": 293,
+              "echo_tokens": 89,
+              "echo_tokens_tied_with_baseline_time": 3,
+              "first_window_tokens": 26,
+              "after_first_window_tokens": 178,
+              "after_a_post_baseline_observation_tokens": 112,
+              "legacy_plan_date_only_tokens": 9,
+              "echo_date_only_tokens": 5,
+              "empty_plans_windows": 8,
+              "empty_plans_after_state": 13,
+              "empty_plans_first_window": 33,
+              "model_count_mismatches": 0
+            }
+          }
+        },
+        {
+          "seed": 1,
+          "per_horizon": {
+            "1": {
+              "pairs": 60,
+              "legacy_plan_tokens": 321,
+              "echo_tokens": 288,
+              "echo_tokens_tied_with_baseline_time": 9,
+              "first_window_tokens": 33,
+              "after_first_window_tokens": 0,
+              "after_a_post_baseline_observation_tokens": 0,
+              "legacy_plan_date_only_tokens": 0,
+              "echo_date_only_tokens": 0,
+              "empty_plans_windows": 21,
+              "empty_plans_after_state": 51,
+              "empty_plans_first_window": 51,
+              "model_count_mismatches": 0
+            },
+            "2": {
+              "pairs": 29,
+              "legacy_plan_tokens": 307,
+              "echo_tokens": 119,
+              "echo_tokens_tied_with_baseline_time": 2,
+              "first_window_tokens": 17,
+              "after_first_window_tokens": 171,
+              "after_a_post_baseline_observation_tokens": 149,
+              "legacy_plan_date_only_tokens": 0,
+              "echo_date_only_tokens": 0,
+              "empty_plans_windows": 4,
+              "empty_plans_after_state": 7,
+              "empty_plans_first_window": 25,
+              "model_count_mismatches": 0
+            },
+            "4": {
+              "pairs": 12,
+              "legacy_plan_tokens": 185,
+              "echo_tokens": 42,
+              "echo_tokens_tied_with_baseline_time": 1,
+              "first_window_tokens": 16,
+              "after_first_window_tokens": 127,
+              "after_a_post_baseline_observation_tokens": 112,
+              "legacy_plan_date_only_tokens": 3,
+              "echo_date_only_tokens": 0,
+              "empty_plans_windows": 2,
+              "empty_plans_after_state": 2,
+              "empty_plans_first_window": 8,
+              "model_count_mismatches": 0
+            }
+          }
+        },
+        {
+          "seed": 2,
+          "per_horizon": {
+            "1": {
+              "pairs": 69,
+              "legacy_plan_tokens": 484,
+              "echo_tokens": 444,
+              "echo_tokens_tied_with_baseline_time": 6,
+              "first_window_tokens": 40,
+              "after_first_window_tokens": 0,
+              "after_a_post_baseline_observation_tokens": 0,
+              "legacy_plan_date_only_tokens": 1,
+              "echo_date_only_tokens": 1,
+              "empty_plans_windows": 25,
+              "empty_plans_after_state": 60,
+              "empty_plans_first_window": 60,
+              "model_count_mismatches": 0
+            },
+            "2": {
+              "pairs": 39,
+              "legacy_plan_tokens": 403,
+              "echo_tokens": 171,
+              "echo_tokens_tied_with_baseline_time": 6,
+              "first_window_tokens": 15,
+              "after_first_window_tokens": 217,
+              "after_a_post_baseline_observation_tokens": 191,
+              "legacy_plan_date_only_tokens": 1,
+              "echo_date_only_tokens": 0,
+              "empty_plans_windows": 9,
+              "empty_plans_after_state": 12,
+              "empty_plans_first_window": 33,
+              "model_count_mismatches": 0
+            },
+            "4": {
+              "pairs": 24,
+              "legacy_plan_tokens": 223,
+              "echo_tokens": 69,
+              "echo_tokens_tied_with_baseline_time": 0,
+              "first_window_tokens": 5,
+              "after_first_window_tokens": 149,
+              "after_a_post_baseline_observation_tokens": 114,
+              "legacy_plan_date_only_tokens": 1,
+              "echo_date_only_tokens": 0,
+              "empty_plans_windows": 8,
+              "empty_plans_after_state": 9,
+              "empty_plans_first_window": 21,
+              "model_count_mismatches": 0
+            }
+          }
+        }
+      ],
+      "aggregate": {
+        "1": {
+          "pairs": 210,
+          "legacy_plan_tokens": 1092,
+          "echo_tokens": 968,
+          "echo_tokens_tied_with_baseline_time": 21,
+          "first_window_tokens": 124,
+          "after_first_window_tokens": 0,
+          "after_a_post_baseline_observation_tokens": 0,
+          "legacy_plan_date_only_tokens": 5,
+          "echo_date_only_tokens": 5,
+          "empty_plans_windows": 82,
+          "empty_plans_after_state": 179,
+          "empty_plans_first_window": 179,
+          "model_count_mismatches": 0,
+          "share_of_legacy_plan_tokens_echo": 0.8864468864468864,
+          "share_of_legacy_plan_tokens_first_window": 0.11355311355311355,
+          "share_of_legacy_plan_tokens_after_first_window": 0.0,
+          "share_of_legacy_plan_tokens_after_a_post_baseline_observation": 0.0,
+          "share_of_pairs_empty_windows": 0.3904761904761905,
+          "share_of_pairs_empty_after_state": 0.8523809523809524,
+          "share_of_pairs_empty_first_window": 0.8523809523809524
+        },
+        "2": {
+          "pairs": 127,
+          "legacy_plan_tokens": 1025,
+          "echo_tokens": 409,
+          "echo_tokens_tied_with_baseline_time": 11,
+          "first_window_tokens": 77,
+          "after_first_window_tokens": 539,
+          "after_a_post_baseline_observation_tokens": 450,
+          "legacy_plan_date_only_tokens": 12,
+          "echo_date_only_tokens": 7,
+          "empty_plans_windows": 32,
+          "empty_plans_after_state": 44,
+          "empty_plans_first_window": 106,
+          "model_count_mismatches": 0,
+          "share_of_legacy_plan_tokens_echo": 0.39902439024390246,
+          "share_of_legacy_plan_tokens_first_window": 0.07512195121951219,
+          "share_of_legacy_plan_tokens_after_first_window": 0.5258536585365854,
+          "share_of_legacy_plan_tokens_after_a_post_baseline_observation": 0.43902439024390244,
+          "share_of_pairs_empty_windows": 0.25196850393700787,
+          "share_of_pairs_empty_after_state": 0.3464566929133858,
+          "share_of_pairs_empty_first_window": 0.8346456692913385
+        },
+        "4": {
+          "pairs": 75,
+          "legacy_plan_tokens": 701,
+          "echo_tokens": 200,
+          "echo_tokens_tied_with_baseline_time": 4,
+          "first_window_tokens": 47,
+          "after_first_window_tokens": 454,
+          "after_a_post_baseline_observation_tokens": 338,
+          "legacy_plan_date_only_tokens": 13,
+          "echo_date_only_tokens": 5,
+          "empty_plans_windows": 18,
+          "empty_plans_after_state": 24,
+          "empty_plans_first_window": 62,
+          "model_count_mismatches": 0,
+          "share_of_legacy_plan_tokens_echo": 0.28530670470756064,
+          "share_of_legacy_plan_tokens_first_window": 0.06704707560627675,
+          "share_of_legacy_plan_tokens_after_first_window": 0.6476462196861626,
+          "share_of_legacy_plan_tokens_after_a_post_baseline_observation": 0.48216833095577744,
+          "share_of_pairs_empty_windows": 0.24,
+          "share_of_pairs_empty_after_state": 0.32,
+          "share_of_pairs_empty_first_window": 0.8266666666666667
+        }
+      }
+    }
+  },
+  "cross_check_codes_file_only_table": {
+    "note": "S01/S02 state_integrity built its action table from the codes file only (code_flags without prefixes/patterns). Same crops, pairs per k:",
+    "action_vocab_codes": 53,
+    "pairs": {
+      "occupied": {
+        "1": 523,
+        "2": 444,
+        "4": 372
+      },
+      "calendar": {
+        "1": 318,
+        "2": 240,
+        "4": 179
+      }
+    }
+  },
+  "model_count_mismatches": 0,
+  "date_only_placement_whole_split": {
+    "date_only_action_tokens": {
+      "tokens": 645,
+      "followed_by_a_same_day_observation": 643,
+      "followed_by_an_observation_in_the_same_240min_window": 351
+    },
+    "other_action_tokens": {
+      "tokens": 54330,
+      "followed_by_a_same_day_observation": 51502,
+      "followed_by_an_observation_in_the_same_240min_window": 48276
+    }
+  },
+  "timestamps": {
+    "split_events": 734534,
+    "action_tokens": 55458,
+    "cache_rows_aligned_with_meds": true,
+    "sources": {
+      "NDC/": {
+        "raw_table": "hosp/prescriptions",
+        "meds_etl_declared_time_column": "starttime",
+        "tokens": 11814,
+        "share_at_midnight": 0.022769595395293718,
+        "share_on_the_hour": 1.0,
+        "share_at_an_admission_time_same_patient": 0.0012696800406297613,
+        "share_at_a_discharge_time_same_patient": 0.00016929067208396818,
+        "cache_tokens_flagged_action": 11529,
+        "cache_tokens_not_flagged_action": 285,
+        "measured_raw_column_match_share": {
+          "starttime": 1.0,
+          "stoptime": 0.03792111054680887
+        },
+        "first_emar_administration_minus_starttime_minutes": {
+          "orders": 14009,
+          "orders_with_an_emar_administration": 4614,
+          "p10": -38.0,
+          "p50": 60.0,
+          "p90": 1161.0,
+          "share_equal": 0.011703511053315995,
+          "share_administered_before_starttime": 0.2520589510186389
+        },
+        "classification": "order_timed"
+      },
+      "MIMIC_IV_Drug/": {
+        "raw_table": "hosp/prescriptions",
+        "meds_etl_declared_time_column": "starttime",
+        "tokens": 2195,
+        "share_at_midnight": 0.03143507972665148,
+        "share_on_the_hour": 1.0,
+        "share_at_an_admission_time_same_patient": 0.0009111617312072893,
+        "share_at_a_discharge_time_same_patient": 0.0,
+        "cache_tokens_flagged_action": 2174,
+        "cache_tokens_not_flagged_action": 21,
+        "measured_raw_column_match_share": {
+          "starttime": 1.0,
+          "stoptime": 0.0337129840546697
+        },
+        "first_emar_administration_minus_starttime_minutes": {
+          "orders": 14009,
+          "orders_with_an_emar_administration": 4614,
+          "p10": -38.0,
+          "p50": 60.0,
+          "p90": 1161.0,
+          "share_equal": 0.011703511053315995,
+          "share_administered_before_starttime": 0.2520589510186389
+        },
+        "classification": "order_timed"
+      },
+      "ICD9Proc/": {
+        "raw_table": "hosp/procedures_icd",
+        "meds_etl_declared_time_column": "chartdate",
+        "tokens": 349,
+        "share_at_midnight": 1.0,
+        "share_on_the_hour": 1.0,
+        "share_at_an_admission_time_same_patient": 0.008595988538681949,
+        "share_at_a_discharge_time_same_patient": 0.0,
+        "cache_tokens_flagged_action": 342,
+        "cache_tokens_not_flagged_action": 7,
+        "measured_raw_column_match_share": {
+          "chartdate": 1.0
+        },
+        "classification": "date_only_billing_timed"
+      },
+      "ICD10PCS/": {
+        "raw_table": "hosp/procedures_icd",
+        "meds_etl_declared_time_column": "chartdate",
+        "tokens": 278,
+        "share_at_midnight": 1.0,
+        "share_on_the_hour": 1.0,
+        "share_at_an_admission_time_same_patient": 0.02877697841726619,
+        "share_at_a_discharge_time_same_patient": 0.0,
+        "cache_tokens_flagged_action": 272,
+        "cache_tokens_not_flagged_action": 6,
+        "measured_raw_column_match_share": {
+          "chartdate": 1.0
+        },
+        "classification": "date_only_billing_timed"
+      },
+      "HCPCS/": {
+        "raw_table": "hosp/hcpcsevents",
+        "meds_etl_declared_time_column": "chartdate",
+        "tokens": 49,
+        "share_at_midnight": 1.0,
+        "share_on_the_hour": 1.0,
+        "share_at_an_admission_time_same_patient": 0.0,
+        "share_at_a_discharge_time_same_patient": 0.0,
+        "cache_tokens_flagged_action": 31,
+        "cache_tokens_not_flagged_action": 18,
+        "measured_raw_column_match_share": {
+          "chartdate": 1.0
+        },
+        "classification": "date_only_billing_timed"
+      },
+      "inputevents": {
+        "raw_table": "icu/inputevents",
+        "meds_etl_declared_time_column": "storetime",
+        "tokens": 17550,
+        "share_at_midnight": 0.0004558404558404558,
+        "share_on_the_hour": 0.011680911680911682,
+        "share_at_an_admission_time_same_patient": 0.0,
+        "share_at_a_discharge_time_same_patient": 0.0,
+        "cache_tokens_flagged_action": 17477,
+        "cache_tokens_not_flagged_action": 73,
+        "measured_raw_column_match_share": {
+          "starttime": 0.40205128205128204,
+          "endtime": 0.11487179487179487,
+          "storetime": 1.0
+        },
+        "storetime_minus_starttime_minutes": {
+          "rows": 17550,
+          "p10": 0.0,
+          "p50": 4.0,
+          "p90": 254.0,
+          "share_negative": 0.05532763532763533,
+          "share_positive": 0.5731623931623931,
+          "share_at_least_240": 0.10695156695156695,
+          "share_storetime_at_or_after_endtime": 0.363988603988604
+        },
+        "classification": "documentation_timed"
+      },
+      "procedureevents": {
+        "raw_table": "icu/procedureevents",
+        "meds_etl_declared_time_column": "storetime",
+        "tokens": 1226,
+        "share_at_midnight": 0.0,
+        "share_on_the_hour": 0.011419249592169658,
+        "share_at_an_admission_time_same_patient": 0.0,
+        "share_at_a_discharge_time_same_patient": 0.0,
+        "cache_tokens_flagged_action": 1156,
+        "cache_tokens_not_flagged_action": 70,
+        "measured_raw_column_match_share": {
+          "starttime": 0.2626427406199021,
+          "endtime": 0.037520391517128875,
+          "storetime": 1.0
+        },
+        "storetime_minus_starttime_minutes": {
+          "rows": 1226,
+          "p10": 0.0,
+          "p50": 148.0,
+          "p90": 4721.0,
+          "share_negative": 0.005709624796084829,
+          "share_positive": 0.7381729200652528,
+          "share_at_least_240": 0.4632952691680261,
+          "share_storetime_at_or_after_endtime": 0.7079934747145188
+        },
+        "classification": "documentation_timed"
+      },
+      "ingredientevents": {
+        "raw_table": "icu/ingredientevents",
+        "meds_etl_declared_time_column": "storetime",
+        "tokens": 21997,
+        "share_at_midnight": 0.0003182252125289812,
+        "share_on_the_hour": 0.010410510524162385,
+        "share_at_an_admission_time_same_patient": 0.0,
+        "share_at_a_discharge_time_same_patient": 0.0,
+        "cache_tokens_flagged_action": 21994,
+        "cache_tokens_not_flagged_action": 3,
+        "measured_raw_column_match_share": {
+          "starttime": 0.4357412374414693,
+          "endtime": 0.16315861253807337,
+          "storetime": 1.0
+        },
+        "storetime_minus_starttime_minutes": {
+          "rows": 21997,
+          "p10": 0.0,
+          "p50": 7.0,
+          "p90": 323.0,
+          "share_negative": 0.05837159612674456,
+          "share_positive": 0.5891257898804383,
+          "share_at_least_240": 0.12997226894576533,
+          "share_storetime_at_or_after_endtime": 0.35441196526799107
+        },
+        "classification": "documentation_timed"
+      }
+    },
+    "other_action_tokens": 0
+  },
+  "interpretation": "Structural counts on training crops and source tables only. Not trained performance, not an intervention effect, not a cross-paper finding. Classifications are limited to what the column match and clock evidence support."
+}
