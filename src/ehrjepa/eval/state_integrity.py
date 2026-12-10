@@ -15,14 +15,50 @@ import json
 from datetime import datetime, timezone
 from pathlib import Path
 
+import numpy as np
 import torch
 
-from ehrjepa.data.actions import DEFAULT_ADMISSION_PREFIXES, code_flags
+from ehrjepa.data.actions import DEFAULT_ADMISSION_PREFIXES, code_flags, state_code_tables
 from ehrjepa.data.dataset import EventSequenceDataset, collate_events
 from ehrjepa.data.tokenize import Vocabulary
 from ehrjepa.eval.probe import load_encoder
 from ehrjepa.models.jepa import EHRJEPAConfig
 from ehrjepa.models.state import EHRStateModel
+from ehrjepa.objectives.loss import ObjectiveConfig
+
+#: ``trainer``: the table a default ``objective.kind: state`` run installs.
+#: ``codes_file_only``: the narrower table the original S01/S02 report
+#: (``mimic-demo.json``, 2026-11-06) used; only for reproducing that record.
+ACTION_TABLES = ("trainer", "codes_file_only")
+
+
+def audit_code_tables(
+    codes: list[str], codes_file: Path | None, action_table: str = "trainer"
+) -> tuple[np.ndarray, np.ndarray]:
+    """``(action, admission)`` for a fresh audit model.
+
+    ``trainer`` reads the default objective config and builds through
+    :func:`state_code_tables`, exactly as :class:`Trainer` does.
+    """
+    if action_table == "trainer":
+        objective = ObjectiveConfig(
+            kind="state", action_codes_file=str(codes_file) if codes_file else None
+        )
+        action, admission, _ = state_code_tables(
+            codes, objective.action_prefixes, objective.action_patterns, objective.action_codes_file
+        )
+        return action, admission
+    if action_table == "codes_file_only":
+        return code_flags(codes, codes_file=codes_file), code_flags(
+            codes, DEFAULT_ADMISSION_PREFIXES
+        )
+    raise ValueError(f"action_table must be one of {ACTION_TABLES}, got {action_table!r}")
+
+
+def table_sha256(table: np.ndarray | torch.Tensor) -> str:
+    """Hash of a per-code bool table (one byte per code, vocabulary order)."""
+    flags = np.asarray(table.cpu() if isinstance(table, torch.Tensor) else table, dtype=np.uint8)
+    return hashlib.sha256(flags.tobytes()).hexdigest()
 
 
 def perturb_content(batch: dict, model: EHRStateModel, *, actions: bool) -> dict:
@@ -134,6 +170,38 @@ def calendar_horizons(model: EHRStateModel, batches: list[dict]) -> dict:
     }
 
 
+@torch.no_grad()
+def exact_vs_legacy_pairs(
+    occupied: EHRStateModel, calendar: EHRStateModel, batches: list[dict]
+) -> dict[str, dict[str, int]]:
+    """Per k: exact-calendar pairs whose source has no legacy pair, or another target."""
+    counts = {
+        str(k): {"exact_pairs": 0, "source_without_legacy_pair": 0, "different_target": 0}
+        for k in occupied.config.state_horizons
+    }
+    for batch in batches:
+        legacy = occupied.build_pairs(batch, compute_targets=False)
+        exact = calendar.build_pairs(batch, compute_targets=False)
+        for slot, k in enumerate(occupied.config.state_horizons):
+            known = {
+                (int(r), int(t)): int(u)
+                for r, t, u in zip(
+                    legacy.rows[slot], legacy.cols[slot], legacy.target_cols[slot], strict=True
+                )
+            }
+            row = counts[str(k)]
+            for r, t, u in zip(
+                exact.rows[slot], exact.cols[slot], exact.target_cols[slot], strict=True
+            ):
+                row["exact_pairs"] += 1
+                target = known.get((int(r), int(t)))
+                if target is None:
+                    row["source_without_legacy_pair"] += 1
+                elif target != int(u):
+                    row["different_target"] += 1
+    return counts
+
+
 def _hash(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -148,12 +216,23 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--batches", type=int, default=8)
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--max-len", type=int, default=512)
+    parser.add_argument(
+        "--action-table",
+        choices=ACTION_TABLES,
+        default="trainer",
+        help="codes_file_only reproduces the 2026-11-06 report; ignored with --checkpoint",
+    )
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args(argv)
     if min(args.batches, args.batch_size, args.max_len) < 1:
         parser.error("batches, batch-size and max-len must be positive")
     torch.set_num_threads(1)
     vocab = Vocabulary.read(args.cache / "vocab.parquet")
+    tables = (
+        None
+        if args.checkpoint
+        else audit_code_tables(vocab.codes, args.codes_file, args.action_table)
+    )
     results = []
     for seed in args.seeds:
         torch.manual_seed(seed)
@@ -181,10 +260,8 @@ def main(argv: list[str] | None = None) -> int:
                     state_window_minutes=240,
                 )
             )
-            model.set_code_tables(
-                torch.from_numpy(code_flags(vocab.codes, codes_file=args.codes_file)),
-                torch.from_numpy(code_flags(vocab.codes, DEFAULT_ADMISSION_PREFIXES)),
-            )
+            assert tables is not None
+            model.set_code_tables(torch.from_numpy(tables[0]), torch.from_numpy(tables[1]))
         model = model.cpu().eval()
         if model.config.state_anchor != "calendar":
             raise ValueError("this paired audit currently requires calendar-anchored checkpoints")
@@ -208,11 +285,14 @@ def main(argv: list[str] | None = None) -> int:
                 "target_integrity": target_integrity(model, batches),
                 "calendar_horizons": calendar_horizons(occupied_model, batches),
                 "exact_calendar_horizons": calendar_horizons(calendar_model, batches),
+                "exact_vs_legacy_pairs": exact_vs_legacy_pairs(
+                    occupied_model, calendar_model, batches
+                ),
             }
         )
     report = {
         "created_at": datetime.now(timezone.utc).isoformat(),
-        "experiment": "state_target_integrity_v1",
+        "experiment": "state_target_integrity_v2",
         "weights": "checkpoint" if args.checkpoint else "random_initialization_not_trained",
         "checkpoint": str(args.checkpoint) if args.checkpoint else None,
         "checkpoint_sha256": _hash(args.checkpoint) if args.checkpoint else None,
@@ -221,6 +301,11 @@ def main(argv: list[str] | None = None) -> int:
         "cache_meta_sha256": _hash(args.cache / "meta.json"),
         "vocab_sha256": _hash(args.cache / "vocab.parquet"),
         "codes_file_sha256": _hash(args.codes_file) if args.codes_file else None,
+        "action_table": "checkpoint" if args.checkpoint else args.action_table,
+        "action_codes_flagged": int(model.action_table.sum()),
+        "action_table_sha256": table_sha256(model.action_table),
+        "admission_codes_flagged": int(model.admission_table.sum()),
+        "vocab_size": len(vocab),
         "audit_code_sha256": _hash(Path(__file__)),
         "model_code_sha256": _hash(Path(__file__).parents[1] / "models" / "state.py"),
         "batches_per_seed": args.batches,

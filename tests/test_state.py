@@ -1119,3 +1119,67 @@ def test_state_input_audit_cli_runs_on_the_demo(tmp_path: Path) -> None:
         report["cross_check_codes_file_only_table"]["action_vocab_codes"]
         < (report["action_vocab_codes"])
     )
+
+
+# --------------------------------------------------------------------------- #
+# S05a: the integrity audit builds the trainer's action table
+# --------------------------------------------------------------------------- #
+
+
+def test_integrity_audit_tables_follow_the_trainer_rule(tmp_path: Path) -> None:
+    from ehrjepa.data.actions import state_code_tables
+    from ehrjepa.eval.state_integrity import audit_code_tables, table_sha256
+
+    codes = [
+        "[PAD]",
+        "NDC/00338004904",
+        "ICD10PCS/0BH17EZ",
+        "MIMIC_IV_ITEM/225158/Continuous Med",
+        "MIMIC_IV_ITEM/225792",
+        "MIMIC_IV_ITEM/220045",
+        "MIMIC_IV_Admission/EW EMER.",
+    ]
+    listed = tmp_path / "items.txt"
+    listed.write_text("MIMIC_IV_ITEM/225792\n")
+    action, admission = audit_code_tables(codes, listed)
+    expected = state_code_tables(codes, codes_file=listed)
+    assert np.array_equal(action, expected[0]) and np.array_equal(admission, expected[1])
+    assert action.tolist() == [False, True, True, True, True, False, False]
+    narrow, _ = audit_code_tables(codes, listed, "codes_file_only")
+    assert narrow.tolist() == [False, False, False, False, True, False, False]
+    assert table_sha256(action) != table_sha256(narrow)
+    assert table_sha256(torch.from_numpy(action)) == table_sha256(action)
+    with pytest.raises(ValueError, match="action_table"):
+        audit_code_tables(codes, listed, "narrow")
+
+
+@requires_cache
+def test_integrity_audit_table_equals_the_trainers_on_the_demo_vocabulary(tmp_path) -> None:
+    from ehrjepa.eval.state_integrity import audit_code_tables
+
+    overrides = [
+        "objective.kind=state",
+        f"objective.action_codes_file={ITEMS}",
+        f"run.out_dir={tmp_path / 'run'}",
+    ]
+    trainer = Trainer(load_config(DEBUG_CONFIG, overrides))
+    action, admission = audit_code_tables(trainer.dataset.vocab.codes, ITEMS)
+    assert torch.equal(trainer.model.action_table.cpu(), torch.from_numpy(action))
+    assert torch.equal(trainer.model.admission_table.cpu(), torch.from_numpy(admission))
+    narrow, _ = audit_code_tables(trainer.dataset.vocab.codes, ITEMS, "codes_file_only")
+    assert int(narrow.sum()) < int(action.sum())
+
+
+def test_exact_calendar_pairs_are_not_a_subset_of_legacy_pairs() -> None:
+    from ehrjepa.eval.state_integrity import exact_vs_legacy_pairs
+
+    full = _batch()
+    # Calendar days 0, 1, 3, 4: from day 1, legacy k=2 reaches day 4, exact k=2 day 3.
+    keep = [p for w in (0, 1, 3, 4) for p in _positions(w, "all")]
+    batch = {key: value[:, keep] if value.ndim == 2 else value for key, value in full.items()}
+    occupied = _model(state_horizons=[1, 2])
+    calendar = _model(state_horizons=[1, 2], state_horizon_mode="calendar")
+    counts = exact_vs_legacy_pairs(occupied, calendar, [batch])
+    # k=1 exact: 0->1, 3->4 (both also legacy). k=2 exact: 1->3 (legacy 1->4).
+    assert counts["1"] == {"exact_pairs": 4, "source_without_legacy_pair": 0, "different_target": 0}
+    assert counts["2"] == {"exact_pairs": 2, "source_without_legacy_pair": 0, "different_target": 2}

@@ -55,12 +55,14 @@ claim follows from predictive action sensitivity.
 | Cycle | Hypothesis/control | Result | Decision |
 | --- | --- | --- | --- |
 | D01 | Do new-dx positives coincide with discharge from the anchor's current stay? | Demo: 27/33 positive task labels; full MIMIC unreachable. [Report](experiments/diagnosis-timing/README.md) | Keep timing audit; block incident-disease claims pending cohort redesign/validation. |
-| S01 | Holding observations fixed, does action content change target states? Can an observation-only target remove this direct dependence without becoming constant? | Three random initializations: legacy changes nonzero; observation-only action change exactly zero, observation positive control nonzero. [Report](experiments/state-target-integrity/README.md) | Keep explicit target-view ablation; trained effect size unresolved. |
-| S02 | Does k occupied windows equal k calendar bins? | Demo k=1: 205/523 mismatches. Exact-bin lookup retains 318 pairs with zero mismatches; also passes k=2/4. | Keep sparse calendar mode; preserve coverage counts, do not interpret fewer pairs as equal compute/equal sample size. |
+| S01 | Holding observations fixed, does action content change target states? Can an observation-only target remove this direct dependence without becoming constant? | Three random initializations: legacy changes nonzero; observation-only action change exactly zero, observation positive control nonzero. *Run with a 53-code action table (codes file only); numbers superseded for the trainer taxonomy by S01b.* [Report](experiments/state-target-integrity/README.md) | Keep explicit target-view ablation; trained effect size unresolved. |
+| S02 | Does k occupied windows equal k calendar bins? | Demo k=1: 205/523 mismatches. Exact-bin lookup retains 318 pairs with zero mismatches; also passes k=2/4. *53-code action table; superseded for the trainer taxonomy by S02b.* | Keep sparse calendar mode; preserve coverage counts, do not interpret fewer pairs as equal compute/equal sample size. |
 | S04 | Does the legacy action plan repeat actions already inside `s_t`, include post-baseline actions/count, and draw on date-only sources? | Demo crops, trainer taxonomy, calendar k=1: 968/1092 legacy plan tokens sit before the baseline position; k=4: 454/701 sit after window t. ICD/HCPCS 100% at 00:00 (`chartdate`); prescriptions = order `starttime`; ICU actions = `storetime`. `first_window` plans empty for 179/210 (k=1) pairs. S01/S02 audit used a 53-code codes-file-only action table (trainer: 807). [Report](experiments/state-input-integrity/README.md) | Keep opt-in `state_plan_window`, `state_action_count`, `state_plan_sources` with noninterference tests; report plan coverage; rerun S01/S02 under trainer taxonomy. |
+| S01b | S01 rerun with the trainer's 807-code action table (same seeds/crops) | Legacy action change 0.000725/0.001128/0.001557 (S01: 0.000174/0.000379/0.000574); observation-only max action change 0 in 3/3 seeds; observation control 0.52–0.72. [Report](experiments/state-target-integrity/README.md#rerun-under-the-trainers-action-table) | Original qualitative conclusions hold; S01 magnitudes superseded. |
+| S02b | S02 rerun with the trainer's 807-code action table | k=1/2/4 legacy wrong offsets 110/320, 152/251, 177/197; exact-calendar 210/127/75 pairs, 0 wrong; exact targets differ from legacy for 28/127 (k=2), 55/75 (k=4). | Keep calendar mode; use these pair counts, not S02's. |
 
-S01, S02 and S04 are structural controls on training crops, not trained efficacy
-experiments or evidence of clinical benefit. They were run during development;
+S01, S01b, S02, S02b and S04 are structural controls on training crops, not
+trained efficacy experiments or evidence of clinical benefit. They were run during development;
 this record must not be described as prospective preregistration.
 
 ## Next hypotheses and stopping conditions
@@ -73,15 +75,15 @@ this record must not be described as prospective preregistration.
    strong claim: action echo is negligible or removing it does not change the
    scientific conclusions. Do not compare raw latent losses across independently
    learned encoders as if they shared a calibrated metric.
-3. **S05 — action timing and audit taxonomy.** S04 added the plan switches and
-   tests (record order only). Remaining: rerun S01/S02 with the trainer's action
-   taxonomy (append new ledger lines; keep the old ones); decide whether an ETL
-   variant stamping ICU actions at `starttime` and medications at eMAR
-   administration is needed before any rollout claim, then repeat the S04 audit
-   on it; audit observation timestamps (`storetime` for chartevents/labs) and the
-   483/55,458 source action events that the ancestor fallback turns into
-   non-action tokens. Falsifier for needing the ETL variant: storetime-ordered
-   and starttime-ordered plans agree on nearly all pairs. CPU only.
+3. **S05 — action timing.** S04 added the plan switches and tests (record
+   order only); S05a reran S01/S02 under the trainer's action taxonomy (S01b,
+   S02b). Remaining: decide whether an ETL variant stamping ICU actions at
+   `starttime` and medications at eMAR administration is needed before any
+   rollout claim, then repeat the S04 audit on it; audit observation timestamps
+   (`storetime` for chartevents/labs) and the 483/55,458 source action events
+   that the ancestor fallback turns into non-action tokens. Falsifier for needing
+   the ETL variant: storetime-ordered and starttime-ordered plans agree on nearly
+   all pairs. CPU only.
 4. **E01 — controlled learned comparison.** Freeze corrected task definitions,
    then run target-view × predictor-action ablations (including
    `state_plan_window`/`state_action_count`) with the same valid calendar pairs,

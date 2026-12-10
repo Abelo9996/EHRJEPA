@@ -24,7 +24,11 @@ the validity checks.
   legacy outputs unchanged. `first_window` plans are empty for 179/210 k=1 pairs.
   Source timing: ICD/HCPCS date-only, prescriptions order-timed, ICU actions
   `storetime`-timed; none administration-timed. The S01/S02 audit used a
-  codes-file-only action table (53 vs 807 codes); not yet rerun.
+  codes-file-only action table (53 vs 807 codes).
+- [S05a rerun of S01/S02](experiments/state-target-integrity/README.md#rerun-under-the-trainers-action-table)
+  with the trainer's 807-code table, built by the trainer's own helper: the
+  original qualitative conclusions hold; legacy action change is 2.7–4.2× the S01
+  values; exact-calendar pairs are 210/127/75 (S02: 318/240/179), 0 wrong offsets.
 - These are local structural results, not trained performance or causal results.
 
 ## Ordered work
@@ -34,7 +38,7 @@ the validity checks.
 | 1 | Audit PC's actual `mimic-iv` paper label cohort, then `mimic-iv-full` separately | Aggregate all/split timing counts, zero input/label inconsistencies, explicit cohort identities | SSH `gpu` currently times out; CPU only |
 | 2 | Audit saved state checkpoint with `ehrjepa.eval.state_integrity` on training crops | Quantify target dependence after training; distinguish direct content from constant-target controls | PC checkpoint access; CPU feasible but runtime unmeasured |
 | 3 | Version corrected downstream task definitions | Clinical decision point, index-stay exclusions, observation/censoring rules and cohort accounting tested; original labels preserved | Full-data audit and task design review |
-| 4 | Fix prediction-time state/action semantics and timestamp handling | Done locally (S04): opt-in plan/count/source switches, invariance tests, demo audit. Open: plans follow record order and ICU records are `storetime`-stamped; rerun S01/S02 under the trainer taxonomy; audit observation timestamps; full-MIMIC numbers | Local CPU; full MIMIC needs PC access |
+| 4 | Fix prediction-time state/action semantics and timestamp handling | Done locally (S04): opt-in plan/count/source switches, invariance tests, demo audit. Open: plans follow record order and ICU records are `storetime`-stamped; audit observation timestamps; full-MIMIC numbers (S01/S02 rerun done: S05a) | Local CPU; full MIMIC needs PC access |
 | 5 | Freeze a small controlled training experiment | Target-view × explicit-action-input arms on identical calendar pairs; matched weights, seeds, compute accounting; specified observation-forecast and downstream outcomes | 1–4; owner releases GPU |
 | 6 | Run short training pilot, inspect tuning results, keep/revise/reject | Finite losses, no collapse, enough exact-time pairs; effect distinguished from persistence/action-only controls | 5; measured cap before launch |
 | 7 | Confirm on frozen held-out protocol | Three pretraining seeds for headline learned results, subject/seed uncertainty, all arms reported, tuned tabular and released-model comparators | 6 and frozen valid tasks |

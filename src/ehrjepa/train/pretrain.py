@@ -290,22 +290,22 @@ class Trainer:
 
     def _install_code_tables(self) -> None:
         """Fill the state model's action/admission tables from the cache vocabulary."""
-        from ehrjepa.data.actions import (
-            DATE_ONLY_ACTION_PREFIXES,
-            DEFAULT_ADMISSION_PREFIXES,
-            code_flags,
-        )
+        from ehrjepa.data.actions import state_code_tables
 
         objective = self.config.objective
         codes = self.dataset.vocab.codes
-        action = code_flags(
-            codes, objective.action_prefixes, objective.action_patterns, objective.action_codes_file
+        action, admission, plan = state_code_tables(
+            codes,
+            objective.action_prefixes,
+            objective.action_patterns,
+            objective.action_codes_file,
+            objective.state_plan_sources,
         )
-        admission = code_flags(codes, DEFAULT_ADMISSION_PREFIXES)
-        plan = None
-        if objective.state_plan_sources == "exclude_date_only":
-            plan = torch.from_numpy(action & ~code_flags(codes, DATE_ONLY_ACTION_PREFIXES))
-        self.model.set_code_tables(torch.from_numpy(action), torch.from_numpy(admission), plan)
+        self.model.set_code_tables(
+            torch.from_numpy(action),
+            torch.from_numpy(admission),
+            None if plan is None else torch.from_numpy(plan),
+        )
         head = self.dataset._arrays["code_id"][:20_000_000]
         share = float(action[head].mean()) if len(head) else 0.0
         print(

@@ -53,6 +53,7 @@ __all__ = [
     "assign_windows",
     "code_flags",
     "read_codes_file",
+    "state_code_tables",
     "window_stats",
 ]
 
@@ -113,6 +114,28 @@ def code_flags(
             or code in listed
         )
     return flags
+
+
+def state_code_tables(
+    codes: Sequence[str],
+    prefixes: Iterable[str] = DEFAULT_ACTION_PREFIXES,
+    patterns: Iterable[str] = DEFAULT_ACTION_PATTERNS,
+    codes_file: str | Path | None = None,
+    plan_sources: str = "all",
+) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
+    """``(action, admission, plan)`` per-code tables for the state model.
+
+    The single place they are built: the trainer passes its ``objective``
+    fields, audits pass the same defaults, so the two cannot drift apart.
+    ``plan`` is ``None`` unless ``plan_sources`` is ``exclude_date_only``.
+    """
+    action = code_flags(codes, prefixes, patterns, codes_file)
+    admission = code_flags(codes, DEFAULT_ADMISSION_PREFIXES)
+    if plan_sources == "all":
+        return action, admission, None
+    if plan_sources == "exclude_date_only":
+        return action, admission, action & ~code_flags(codes, DATE_ONLY_ACTION_PREFIXES)
+    raise ValueError(f"unknown plan_sources {plan_sources!r}")
 
 
 def action_items_from_d_items(

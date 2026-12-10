@@ -1,5 +1,13 @@
 # State target and horizon integrity
 
+> **Correction, 2026-12-10 (S05a).** The 2026-11-06 run below used an action
+> table of **53** vocabulary codes (codes-file ICU items only), because the audit
+> called `code_flags` without the trainer's prefixes and pattern. The trainer
+> flags **807** of 2,851 codes. Its numbers describe that 53-code table, not the
+> model as trained. The rerun under the trainer's table is in
+> [Rerun under the trainer's action table](#rerun-under-the-trainers-action-table);
+> the original text and [JSON](mimic-demo.json) are kept unchanged as the record.
+
 2026-11-06. Two structural audits on **MIMIC demo training crops**, with no model
 training or held-out evaluation. Three seeds independently initialize a tiny
 2-layer, 32-dimensional EMA model and sample 8 batches of 4 crops, up to 512
@@ -45,14 +53,64 @@ Different pair counts are part of the result and must be accounted for in traini
 comparisons. At k>1, a source's exact target may differ from its legacy target;
 the exact-calendar arm is not just a subset of the old pairs.
 
+## Rerun under the trainer's action table
+
+2026-12-10 (S05a), run during development, not preregistered. Same cache, seeds,
+8 batches × 4 crops of ≤512 events, 4 h windows and random weights as above; the
+only change is the action table, now built by the same helper as `Trainer`
+(`ehrjepa.data.actions.state_code_tables`): 807 action codes, table SHA-256
+`61c7bc90…2b67184` (full hash in the [JSON](mimic-demo-trainer-taxonomy.json)).
+Rerunning with `--action-table codes_file_only` reproduces the original
+`results` block exactly, so the action table is the only source of difference.
+
+Target content (old = 53-code table, new = 807-code table):
+
+| Seed | Windows old → new | Action tokens old → new | Legacy action change old → new | Obs-only action change (max abs) | Obs-only observation change old → new |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 0 | 264 → 228 | 424 → 1,169 | 0.000174 → 0.000725 | 0 → 0 | 0.499634 → 0.516926 |
+| 1 | 194 → 155 | 403 → 1,060 | 0.000379 → 0.001128 | 0 → 0 | 0.605061 → 0.624448 |
+| 2 | 257 → 203 | 593 → 1,469 | 0.000574 → 0.001557 | 0 → 0 | 0.693804 → 0.718000 |
+
+Time horizon, aggregated across seeds:
+
+| k | Legacy pairs old → new | Wrong calendar offset old → new | Exact-calendar pairs old → new | Wrong offset after fix | Exact pairs with no legacy pair or another target, old → new |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1 | 523 → 320 | 205/523 (39.2%) → 110/320 (34.4%) | 318 → 210 | 0 → 0 | 0/318 → 0/210 |
+| 2 | 444 → 251 | 282/444 (63.5%) → 152/251 (60.6%) | 240 → 127 | 0 → 0 | 78/240 → 28/127 |
+| 4 | 372 → 197 | 329/372 (88.4%) → 177/197 (89.8%) | 179 → 75 | 0 → 0 | 136/179 → 55/75 |
+
+Fewer windows and pairs follow because medications, ICD/HCPCS procedures and
+input events no longer count as observations, so fewer windows have a state.
+
+Each statement of the original report, checked against the rerun:
+
+| Original statement | Under the trainer's table |
+| --- | --- |
+| Legacy targets contain a direct action-content path | Holds: nonzero in 3/3 seeds |
+| The effect is small at random initialization | Holds relative to the observation control (0.0007–0.0016 vs 0.52–0.72), but it is 2.7–4.2× the original values; those values understate it |
+| Observation-only targets remove this direct dependence without being constant | Holds: max absolute change 0 in 3/3 seeds; observation control 0.52–0.72 |
+| Regression tests on removed actions and cached gaps | Holds: synthetic tests, independent of the table; still pass |
+| Occupied `k` need not be a calendar offset | Holds: 110/320, 152/251, 177/197 pairs wrong |
+| Exact-calendar lookup has zero wrong offsets | Holds at k=1/2/4 |
+| Fewer pairs must be accounted for | Holds; counts are now 210/127/75 (not 318/240/179) |
+| At k>1 exact targets can differ from legacy targets (not a subset) | Holds: 28/127 (k=2), 55/75 (k=4) |
+| The "observation" set is the complement of the configured action table | True as a definition, but the original run's observation set included medications, procedures and input events, so its observation perturbations and observation-only targets covered those too |
+| The per-seed and per-k numbers in the two tables above | Superseded for the trainer's taxonomy by the rerun tables |
+
+These remain structural controls with random weights, not trained effects.
+
 ## Reproduce
 
 ```bash
 .venv/bin/python -m ehrjepa.eval.state_integrity \
   --cache data/cache/mimic-demo \
   --codes-file configs/actions/mimic_icu_action_items.txt \
-  --out docs/experiments/state-target-integrity/mimic-demo.json
+  --out docs/experiments/state-target-integrity/mimic-demo-trainer-taxonomy.json
 ```
+
+Add `--action-table codes_file_only` (non-default) to reproduce the original
+[mimic-demo.json](mimic-demo.json) results. Reports record `action_table`,
+`action_codes_flagged` and `action_table_sha256`.
 
 The [JSON](mimic-demo.json) contains per-seed counters and input/code hashes.
 `--checkpoint /path/to/final.pt` evaluates fixed trained weights instead; seeds

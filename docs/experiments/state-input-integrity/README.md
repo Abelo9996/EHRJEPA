@@ -98,8 +98,9 @@ empty: only the codes-file ICU items (53 vocabulary codes) were actions, versus
 807 under the trainer's default taxonomy. On the same crops, the codes-file-only
 table reproduces S02's pair counts exactly (occupied 523/444/372, calendar
 318/240/179); the trainer's taxonomy gives 320/251/197 and 210/127/75. S01's
-action perturbations therefore covered procedure/ingredient items only. S01/S02
-were **not rerun**; `state_integrity.py` and its JSON are unchanged here.
+action perturbations therefore covered procedure/ingredient items only. S05a
+(2026-12-10) fixed the audit and reran S01/S02 under the trainer's table; see
+[the rerun](../state-target-integrity/README.md#rerun-under-the-trainers-action-table).
 
 ## Action source timestamps (MEDS train split, 80 subjects)
 
@@ -150,7 +151,6 @@ action tokens the same-window figure is 48,276 of 54,330.
   the record; an infusion started before the baseline but stored after it is in
   the plan. An ETL variant using `starttime`/eMAR was not built.
 - Observation timestamps (chartevents `storetime`, labs) were not audited.
-- S01/S02 under the trainer's action taxonomy were not rerun.
 
 ## Reproduce
 

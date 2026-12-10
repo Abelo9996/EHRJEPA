@@ -1,0 +1,268 @@
+{
+  "created_at": "2026-12-10T07:26:46.610730+00:00",
+  "experiment": "state_target_integrity_v2",
+  "weights": "random_initialization_not_trained",
+  "checkpoint": null,
+  "checkpoint_sha256": null,
+  "cache": "data/cache/mimic-demo",
+  "split": "train",
+  "cache_meta_sha256": "d7a6e18e1c18c328500e75cfdda08750f39d99c17c4deb95a943a7ba0dd7f05e",
+  "vocab_sha256": "a984aad1cb38595284ab94eab562df3581a3f16592ae40c1ae78238e82297443",
+  "codes_file_sha256": "c8c9573f032e76ff483b825a656cb1b71b8cba0389d33412fcb3646de37d7a59",
+  "action_table": "trainer",
+  "action_codes_flagged": 807,
+  "action_table_sha256": "61c7bc90746748f4cfbca838d64a1308b447af7a1bf3092cfad76d8792b67184",
+  "admission_codes_flagged": 8,
+  "vocab_size": 2851,
+  "audit_code_sha256": "397b33f7f19e46a88d4cc0ccd0c51fd5fc3bafefcb38b115aa56fc4068d3e8f6",
+  "model_code_sha256": "3b90ae61d1f71cdcaf731c695a0031f3410905f45b90785ff033364b419ac92b",
+  "batches_per_seed": 8,
+  "batch_size": 4,
+  "max_len": 512,
+  "results": [
+    {
+      "seed": 0,
+      "target_integrity": {
+        "status": "passed",
+        "views": {
+          "all": {
+            "sampled_observation_windows": 228,
+            "sampled_action_tokens": 1169,
+            "mean_relative_target_change_actions": 0.0007254657347833639,
+            "max_absolute_target_change_actions": 0.011279478669166565,
+            "mean_relative_target_change_observations": 0.5171565089309424
+          },
+          "observations": {
+            "sampled_observation_windows": 228,
+            "sampled_action_tokens": 1169,
+            "mean_relative_target_change_actions": 0.0,
+            "max_absolute_target_change_actions": 0.0,
+            "mean_relative_target_change_observations": 0.5169261484815363
+          }
+        }
+      },
+      "calendar_horizons": {
+        "status": "mismatch",
+        "window_minutes": 240,
+        "per_horizon": {
+          "1": {
+            "pairs": 141,
+            "calendar_gap_not_k": 60,
+            "max_calendar_gap": 252
+          },
+          "2": {
+            "pairs": 119,
+            "calendar_gap_not_k": 78,
+            "max_calendar_gap": 408
+          },
+          "4": {
+            "pairs": 97,
+            "calendar_gap_not_k": 86,
+            "max_calendar_gap": 572
+          }
+        }
+      },
+      "exact_calendar_horizons": {
+        "status": "passed",
+        "window_minutes": 240,
+        "per_horizon": {
+          "1": {
+            "pairs": 81,
+            "calendar_gap_not_k": 0,
+            "max_calendar_gap": 1
+          },
+          "2": {
+            "pairs": 59,
+            "calendar_gap_not_k": 0,
+            "max_calendar_gap": 2
+          },
+          "4": {
+            "pairs": 39,
+            "calendar_gap_not_k": 0,
+            "max_calendar_gap": 4
+          }
+        }
+      },
+      "exact_vs_legacy_pairs": {
+        "1": {
+          "exact_pairs": 81,
+          "source_without_legacy_pair": 0,
+          "different_target": 0
+        },
+        "2": {
+          "exact_pairs": 59,
+          "source_without_legacy_pair": 4,
+          "different_target": 14
+        },
+        "4": {
+          "exact_pairs": 39,
+          "source_without_legacy_pair": 6,
+          "different_target": 22
+        }
+      }
+    },
+    {
+      "seed": 1,
+      "target_integrity": {
+        "status": "passed",
+        "views": {
+          "all": {
+            "sampled_observation_windows": 155,
+            "sampled_action_tokens": 1060,
+            "mean_relative_target_change_actions": 0.001128370687365532,
+            "max_absolute_target_change_actions": 0.01764696277678013,
+            "mean_relative_target_change_observations": 0.6246337029241746
+          },
+          "observations": {
+            "sampled_observation_windows": 155,
+            "sampled_action_tokens": 1060,
+            "mean_relative_target_change_actions": 0.0,
+            "max_absolute_target_change_actions": 0.0,
+            "mean_relative_target_change_observations": 0.6244480932912518
+          }
+        }
+      },
+      "calendar_horizons": {
+        "status": "mismatch",
+        "window_minutes": 240,
+        "per_horizon": {
+          "1": {
+            "pairs": 69,
+            "calendar_gap_not_k": 9,
+            "max_calendar_gap": 2339
+          },
+          "2": {
+            "pairs": 42,
+            "calendar_gap_not_k": 16,
+            "max_calendar_gap": 2438
+          },
+          "4": {
+            "pairs": 25,
+            "calendar_gap_not_k": 21,
+            "max_calendar_gap": 2528
+          }
+        }
+      },
+      "exact_calendar_horizons": {
+        "status": "passed",
+        "window_minutes": 240,
+        "per_horizon": {
+          "1": {
+            "pairs": 60,
+            "calendar_gap_not_k": 0,
+            "max_calendar_gap": 1
+          },
+          "2": {
+            "pairs": 29,
+            "calendar_gap_not_k": 0,
+            "max_calendar_gap": 2
+          },
+          "4": {
+            "pairs": 12,
+            "calendar_gap_not_k": 0,
+            "max_calendar_gap": 4
+          }
+        }
+      },
+      "exact_vs_legacy_pairs": {
+        "1": {
+          "exact_pairs": 60,
+          "source_without_legacy_pair": 0,
+          "different_target": 0
+        },
+        "2": {
+          "exact_pairs": 29,
+          "source_without_legacy_pair": 2,
+          "different_target": 1
+        },
+        "4": {
+          "exact_pairs": 12,
+          "source_without_legacy_pair": 6,
+          "different_target": 2
+        }
+      }
+    },
+    {
+      "seed": 2,
+      "target_integrity": {
+        "status": "passed",
+        "views": {
+          "all": {
+            "sampled_observation_windows": 203,
+            "sampled_action_tokens": 1469,
+            "mean_relative_target_change_actions": 0.0015574914628061756,
+            "max_absolute_target_change_actions": 0.014882385730743408,
+            "mean_relative_target_change_observations": 0.719945339146506
+          },
+          "observations": {
+            "sampled_observation_windows": 203,
+            "sampled_action_tokens": 1469,
+            "mean_relative_target_change_actions": 0.0,
+            "max_absolute_target_change_actions": 0.0,
+            "mean_relative_target_change_observations": 0.718000054946674
+          }
+        }
+      },
+      "calendar_horizons": {
+        "status": "mismatch",
+        "window_minutes": 240,
+        "per_horizon": {
+          "1": {
+            "pairs": 110,
+            "calendar_gap_not_k": 41,
+            "max_calendar_gap": 277
+          },
+          "2": {
+            "pairs": 90,
+            "calendar_gap_not_k": 58,
+            "max_calendar_gap": 2244
+          },
+          "4": {
+            "pairs": 75,
+            "calendar_gap_not_k": 70,
+            "max_calendar_gap": 2246
+          }
+        }
+      },
+      "exact_calendar_horizons": {
+        "status": "passed",
+        "window_minutes": 240,
+        "per_horizon": {
+          "1": {
+            "pairs": 69,
+            "calendar_gap_not_k": 0,
+            "max_calendar_gap": 1
+          },
+          "2": {
+            "pairs": 39,
+            "calendar_gap_not_k": 0,
+            "max_calendar_gap": 2
+          },
+          "4": {
+            "pairs": 24,
+            "calendar_gap_not_k": 0,
+            "max_calendar_gap": 4
+          }
+        }
+      },
+      "exact_vs_legacy_pairs": {
+        "1": {
+          "exact_pairs": 69,
+          "source_without_legacy_pair": 0,
+          "different_target": 0
+        },
+        "2": {
+          "exact_pairs": 39,
+          "source_without_legacy_pair": 3,
+          "different_target": 4
+        },
+        "4": {
+          "exact_pairs": 24,
+          "source_without_legacy_pair": 6,
+          "different_target": 13
+        }
+      }
+    }
+  ],
+  "interpretation": "Structural target dependence only. Not a trained clinical benefit, not an intervention effect, and not a cross-paper finding. Seeds resample crops and (unless using a checkpoint) random weights. The exact-calendar arm skips unobserved target bins; no imputation is performed."
+}
